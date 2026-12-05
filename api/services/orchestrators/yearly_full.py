@@ -136,6 +136,9 @@ def build_viewmodel(
     include_interpretation=True,
     include_dasha=True,
 ) -> dict:
+    from ..chart_settings import normalize_yearly_chart_settings
+
+    chart_input = normalize_yearly_chart_settings(chart_input)
     natal = get_natal(chart_input)
     year = options["year"]
     yr = get_yearly(chart_input, options)

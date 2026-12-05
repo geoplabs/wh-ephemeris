@@ -1,21 +1,52 @@
 """PDF rendering helpers for reports."""
 
 import os
+import re
+import logging
 from pathlib import Path
-from typing import Dict, Any, Optional
+from typing import Dict, Any, List, Optional
+
+from .pdf_generation import render_html_to_pdf, render_template_html, render_template_to_pdf
+from .report_editorial_quality import audit_rendered_pdf_advisory
+
+logger = logging.getLogger(__name__)
+
+CAREER_PDF_RENDERER_ENV = "CAREER_PDF_RENDERER"
+CAREER_PDF_RENDERERS = {"reportlab", "weasyprint"}
 
 
-# WeasyPrint is heavy and slow; enable only if USE_WEASY=true
-USE_WEASY = os.getenv("USE_WEASY", "false").lower() == "true"
+def get_career_pdf_renderer() -> str:
+    """Return the configured career PDF backend; ReportLab is the release default."""
+    renderer = os.getenv(CAREER_PDF_RENDERER_ENV, "reportlab").strip().lower()
+    if renderer not in CAREER_PDF_RENDERERS:
+        allowed = ", ".join(sorted(CAREER_PDF_RENDERERS))
+        raise ValueError(
+            f"Invalid {CAREER_PDF_RENDERER_ENV}={renderer!r}; expected one of: {allowed}"
+        )
+    return renderer
+
+# Optional feature switch for the legacy ReportLab fallbacks on non-career paths.
+USE_WEASY = os.getenv("USE_WEASY", "true").lower() == "true"
 if USE_WEASY:  # pragma: no cover - optional dependency
     try:
-        from weasyprint import HTML, CSS  # type: ignore
-
+        import weasyprint  # noqa: F401
         HAVE_WEASY = True
     except Exception:  # pragma: no cover
         HAVE_WEASY = False
-else:  # pragma: no cover - default to ReportLab
+else:  # pragma: no cover - legacy ReportLab fallback
     HAVE_WEASY = False
+
+
+def _safe_branding(branding: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Return branding with a CSS-safe primary color for HTML PDF templates."""
+    clean = dict(branding or {})
+    primary_hex = clean.get("primary_hex")
+    if not isinstance(primary_hex, str) or not re.fullmatch(
+        r"#[0-9a-fA-F]{6}", primary_hex.strip()
+    ):
+        primary_hex = "#C53030"
+    clean["primary_hex"] = primary_hex.strip()
+    return clean
 
 
 def _render_story_yearly(out_path: Path, payload: Dict[str, Any]) -> None:
@@ -247,26 +278,28 @@ def render_western_natal_pdf(
 
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
+    branding = _safe_branding(branding)
 
     if HAVE_WEASY:
-        from jinja2 import Environment, FileSystemLoader, select_autoescape
         from pathlib import Path as _P
 
         tpl_dir = _P(__file__).resolve().parent.parent / "templates" / "reports"
-        env = Environment(
-            loader=FileSystemLoader(str(tpl_dir)), autoescape=select_autoescape()
-        )
-        html = env.get_template(template_name).render(
-            data=payload, branding=branding or {}, css_href="report.css"
-        )
-        # CSS path is provided for completeness; WeasyPrint will load it via base_url
         CSS_FILENAME = tpl_dir / "report.css"
-        HTML(string=html, base_url=str(tpl_dir)).write_pdf(
-            str(out), stylesheets=[CSS(str(CSS_FILENAME))]
+        render_template_to_pdf(
+            template_name,
+            {"data": payload, "branding": branding or {}, "css_href": "report.css"},
+            out,
+            template_dir=tpl_dir,
+            base_url=tpl_dir,
+            stylesheets=[CSS_FILENAME],
+            pdf_variant="pdf/ua-1",
         )
+        audit_rendered_pdf_advisory(out, "western_natal")
         return str(out)
     else:
+        logger.warning("PDF_RENDERER_FALLBACK report_type=western_natal backend=reportlab accessibility=untagged")
         _render_reportlab(out, payload)
+        audit_rendered_pdf_advisory(out, "western_natal")
         return str(out)
 
 
@@ -279,21 +312,23 @@ def render_viewmodel_pdf(
     """Render a PDF from a pre-built viewmodel."""
 
     tpl_dir = Path(__file__).parent.parent / "templates" / "reports"
+    branding = _safe_branding(branding)
     if HAVE_WEASY:
-        from jinja2 import Environment, FileSystemLoader
-
-        env = Environment(
-            loader=FileSystemLoader(str(tpl_dir)), autoescape=True, trim_blocks=True, lstrip_blocks=True
-        )
-        html = env.get_template(template_name).render(
-            vm=viewmodel, branding=branding or {}, css_href="report.css"
-        )
         out = Path(out_path)
-        HTML(string=html, base_url=str(tpl_dir)).write_pdf(str(out), stylesheets=[])
+        render_template_to_pdf(
+            template_name,
+            {"vm": viewmodel, "branding": branding or {}, "css_href": "report.css"},
+            out,
+            template_dir=tpl_dir,
+            base_url=tpl_dir,
+            pdf_variant="pdf/ua-1",
+        )
+        audit_rendered_pdf_advisory(out, "natal_viewmodel")
         return str(out)
     else:
         from reportlab.pdfgen import canvas
 
+        logger.warning("PDF_RENDERER_FALLBACK report_type=natal_viewmodel backend=reportlab accessibility=untagged")
         c = canvas.Canvas(out_path)
         c.setTitle("Full Natal Report")
         c.drawString(72, 800, "Full Natal Report")
@@ -304,5 +339,104 @@ def render_viewmodel_pdf(
         )
         c.showPage()
         c.save()
+        audit_rendered_pdf_advisory(out_path, "natal_viewmodel")
         return out_path
 
+
+def render_career_forecast_pdf(
+    career_forecast: Dict[str, Any],
+    out_path: str,
+    branding: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Render a career report with the configured ReportLab or WeasyPrint backend."""
+    out = Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    branding = _safe_branding(branding)
+    if str((career_forecast.get("header") or {}).get("system") or "").casefold() == "vedic":
+        from .divisional_charts import validate_vedic_d1_placement_consistency
+
+        validate_vedic_d1_placement_consistency(
+            career_forecast.get("career_chart") or {},
+            career_forecast.get("career_profile") or {},
+        )
+    renderer = get_career_pdf_renderer()
+    if renderer == "reportlab":
+        rendered = _render_career_forecast_reportlab(career_forecast, out, branding)
+    else:
+        html, template_dir = render_career_forecast_html(career_forecast, branding)
+        rendered = render_html_to_pdf(
+            html,
+            out,
+            base_url=template_dir,
+            pdf_variant="pdf/ua-1",
+        )
+    logger.info("CAREER_PDF_RENDERED backend=%s path=%s", renderer, out.name)
+    audit_rendered_pdf_advisory(rendered, "career_forecast")
+    return rendered
+
+
+def render_career_forecast_html(
+    career_forecast: Dict[str, Any],
+    branding: Optional[Dict[str, Any]] = None,
+) -> tuple[str, Path]:
+    """Build the PDF's HTML with autoescaping enabled for all user values."""
+    tpl_dir = Path(__file__).parent.parent / "templates" / "reports"
+    from .career_inference_layout import (
+        _promotion_objective_evidence,
+        career_inference_sections,
+        promotion_objective_timing_highlight,
+        vedic_monthly_label_rows,
+        vedic_monthly_reference_rows,
+        western_planetary_analysis_context,
+        western_timing_reference_rows,
+    )
+    from .career_pathways import (
+        western_career_path_context,
+        western_career_path_overview_context,
+    )
+    from .career_inferences import validate_career_inferences
+    from .career_event_forecast import monthly_event_rows
+    from .career_monthly_forecast import monthly_career_display_rows, monthly_career_method_summary
+
+    report = career_forecast.get("report_content") or {}
+    if report.get("career_inferences"):
+        validate_career_inferences(report["career_inferences"], career_forecast, report)
+    if report.get("career_story"):
+        from .career_story import validate_career_story
+
+        validate_career_story(report["career_story"], career_forecast, report)
+    html = render_template_html(
+        "career_forecast_medium.html.j2",
+        {
+            "vm": career_forecast,
+            "r": report,
+            "inference_sections": career_inference_sections(report, career_forecast),
+            "western_planetary_analysis": western_planetary_analysis_context(career_forecast, report),
+            "western_timing_reference_rows": western_timing_reference_rows(report),
+            "vedic_monthly_label_rows": vedic_monthly_label_rows(report),
+            "vedic_monthly_reference_rows": vedic_monthly_reference_rows(report),
+            "career_path_context": western_career_path_context(career_forecast, report),
+            "career_path_overview": western_career_path_overview_context(career_forecast, report),
+            "promotion_objective_evidence": _promotion_objective_evidence(report),
+            "promotion_objective_timing": promotion_objective_timing_highlight(report),
+            "event_month_rows": monthly_event_rows(report["event_forecast"]) if report.get("event_forecast") else [],
+            "monthly_timing_rows": monthly_career_display_rows(report.get("monthly_forecast") or {}, report.get("event_forecast") or {}),
+            "monthly_method_notes": monthly_career_method_summary(report.get("monthly_forecast") or {}, report.get("event_forecast") or {}),
+            "branding": _safe_branding(branding),
+            "css_href": "report.css",
+        },
+        template_dir=tpl_dir,
+    )
+    return html, tpl_dir
+
+
+
+def _render_career_forecast_reportlab(
+    career_forecast: Dict[str, Any],
+    out: Path,
+    branding: Dict[str, Any],
+) -> str:
+    """Render the medium career report with its paginated vector layout."""
+    from .career_pdf_layout import render_career_reportlab
+
+    return render_career_reportlab(career_forecast, out, branding)

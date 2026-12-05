@@ -21,8 +21,13 @@ EXALT = {
     "Jupiter": "Cancer",
     "Saturn": "Libra",
 }
-DETRIMENT = {v: k for k, v in RULERS.items()}
-FALL = {v: k for k, v in EXALT.items()}
+SIGNS = tuple(RULERS)
+OPPOSITE = {sign: SIGNS[(index + 6) % 12] for index, sign in enumerate(SIGNS)}
+DETRIMENT = {
+    planet: {OPPOSITE[sign] for sign, ruler in RULERS.items() if ruler == planet}
+    for planet in set(RULERS.values())
+}
+FALL = {planet: OPPOSITE[sign] for planet, sign in EXALT.items()}
 
 
 def dignity_for(planet: str, sign: str) -> str:
@@ -32,4 +37,6 @@ def dignity_for(planet: str, sign: str) -> str:
         return "fall"
     if RULERS.get(sign) == planet:
         return "domicile"
+    if sign in DETRIMENT.get(planet, ()):
+        return "detriment"
     return "neutral"

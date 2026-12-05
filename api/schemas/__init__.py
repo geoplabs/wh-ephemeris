@@ -49,5 +49,19 @@ from .yearly_forecast_report import (
     YearAtGlance,
     TopEventSummary,
     EclipseSummary,
+    MajorTurningPoint,
 )
 
+from .products import (
+    CareerForecastOptions,
+    CareerForecastRequest,
+    CareerForecastReportRequest,
+    CareerForecastResponse,
+    CareerMonthlyForecast,
+    CareerForecastMonth,
+    CareerMonthlyPeriod,
+    KarmaPastLifeRequest,
+    KarmaPastLifeResponse,
+    SpiritualGrowthRequest,
+    SpiritualGrowthResponse,
+)

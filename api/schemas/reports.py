@@ -9,7 +9,7 @@ class Branding(BaseModel):
     """Optional branding information for a report."""
 
     logo_url: Optional[str] = None
-    primary_hex: Optional[str] = "#4A3AFF"
+    primary_hex: Optional[str] = "#C53030"
 
 
 class ReportCreateRequest(BaseModel):

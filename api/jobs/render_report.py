@@ -1,16 +1,29 @@
-"""Background worker that renders PDF reports in-process."""
+"""Background worker that builds and renders PDF reports in-process."""
 
+import asyncio
+import logging
 import threading
 import traceback
+from queue import Empty
+from datetime import date, datetime
 from pathlib import Path
+from time import perf_counter, time as wall_time
 from typing import Dict, Any
 
 from ..services.inproc_queue import Q
 from ..services.job_store import STORE
-from ..services.pdf_renderer import render_western_natal_pdf, render_viewmodel_pdf
+from ..services.pdf_renderer import (
+    render_career_forecast_pdf,
+    render_western_natal_pdf,
+    render_viewmodel_pdf,
+)
 from ..services.forecast_reports import (
     build_yearly_pdf_payload,
     build_monthly_pdf_payload,
+    _should_use_s3,
+    _report_storage_key,
+    _upload_to_s3,
+    _resolve_download_url,
 )
 from ..services.wheel_svg import simple_wheel_svg
 
@@ -18,7 +31,106 @@ from ..routers.charts import compute_chart
 from ..schemas import ComputeRequest
 
 import os
-_ASSETS_BASE = Path(os.getenv("HOME", "/opt/app")) / "data" / "dev-assets" / "reports"
+from zoneinfo import ZoneInfo
+_ASSETS_BASE = Path(
+    os.getenv(
+        "REPORTS_STORAGE_DIR",
+        str(Path(os.getenv("HOME", "/opt/app")) / "data" / "dev-assets" / "reports"),
+    )
+)
+_JOB_HEARTBEAT_SECONDS = 15
+_JOB_LEASE_SECONDS = 120
+logger = logging.getLogger(__name__)
+_timing_logger = logging.getLogger("whathoroscope.timing.western_yearly")
+_timing_logger.setLevel(logging.INFO)
+_timing_logger.propagate = False
+if not _timing_logger.handlers:
+    _timing_handler = logging.StreamHandler()
+    _timing_handler.setLevel(logging.INFO)
+    _timing_handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    _timing_logger.addHandler(_timing_handler)
+
+
+def _natal_birth_time_label(chart_input: Dict[str, Any]) -> str:
+    if chart_input.get("time_known") is False:
+        return "Birth time unknown"
+    raw_time = str(chart_input.get("time") or "").strip()
+    place = chart_input.get("place") or {}
+    timezone_name = str(place.get("tz") or "").strip()
+    try:
+        local = datetime.fromisoformat(f"{chart_input['date']}T{raw_time}")
+        if timezone_name:
+            local = local.replace(tzinfo=ZoneInfo(timezone_name))
+            return local.strftime("%H:%M:%S %Z")
+        return local.strftime("%H:%M:%S")
+    except (KeyError, TypeError, ValueError):
+        return raw_time or "Birth time not provided"
+
+
+def _validate_rendered_pdf(path: Path) -> None:
+    """Refuse to mark a report complete unless a PDF was actually written."""
+    if not path.is_file():
+        raise FileNotFoundError("PDF renderer returned without creating the output file")
+    size = path.stat().st_size
+    if size < 16:
+        raise ValueError("PDF renderer created an empty or incomplete output file")
+    with path.open("rb") as stream:
+        if stream.read(5) != b"%PDF-":
+            raise ValueError("PDF renderer output has no PDF file signature")
+        stream.seek(max(0, size - 2048))
+        if b"%%EOF" not in stream.read():
+            raise ValueError("PDF renderer output is missing its end marker")
+
+
+def _log_western_yearly_timing(
+    report_id: str,
+    stage: str,
+    duration_ms: float,
+    *,
+    llm_enabled: bool,
+    details: str = "",
+) -> None:
+    _timing_logger.info(
+        "WESTERN_YEARLY_TIMING report_id=%s stage=%s duration_ms=%.1f llm_enabled=%s%s",
+        report_id,
+        stage,
+        duration_ms,
+        str(llm_enabled).lower(),
+        f" {details}" if details else "",
+    )
+
+
+def _start_western_yearly_timing(
+    report_id: str,
+    stage: str,
+    *,
+    llm_enabled: bool,
+) -> None:
+    _timing_logger.info(
+        "WESTERN_YEARLY_TIMING report_id=%s stage=%s event=start llm_enabled=%s",
+        report_id,
+        stage,
+        str(llm_enabled).lower(),
+    )
+
+
+def _start_job_heartbeat(rid: str) -> tuple[threading.Event, threading.Thread]:
+    """Keep a processing lease alive while calculations, LLM, or rendering run."""
+    stop = threading.Event()
+
+    def pulse() -> None:
+        while not stop.wait(_JOB_HEARTBEAT_SECONDS):
+            try:
+                STORE.heartbeat(rid)
+            except Exception:
+                # A transient metadata-store error should not terminate the
+                # report worker; the next pulse retries the lease refresh.
+                logger.exception("REPORT_JOB_HEARTBEAT_FAILED report_id=%s", rid)
+                continue
+
+    thread = threading.Thread(target=pulse, name=f"report-heartbeat-{rid}", daemon=True)
+    thread.start()
+    return stop, thread
 
 
 def _build_payload(chart_req: Dict[str, Any]) -> Dict[str, Any]:
@@ -33,12 +145,59 @@ def _build_payload(chart_req: Dict[str, Any]) -> Dict[str, Any]:
 
 def worker_loop() -> None:
     while True:
-        rid = Q.get()
         try:
-            STORE.update(rid, status="processing")
+            rid = Q.get(timeout=2)
+        except Empty:
+            # Queues are process-local, while SQLite is shared. Polling lets
+            # any live worker pick up a job if the API process that enqueued it
+            # exits before its local queue is consumed.
+            for stale_id in STORE.requeue_stale_processing(_JOB_LEASE_SECONDS):
+                Q.put(stale_id)
+            for pending_id in STORE.queued_ids():
+                Q.put(pending_id)
+            continue
+        heartbeat_stop = None
+        heartbeat_thread = None
+        worker_started_at = None
+        queue_wait_ms = None
+        western_yearly_timing = False
+        yearly_llm_enabled = False
+        current_stage = "claim"
+        try:
+            # Multiple API workers may restore the same queued ID at startup.
+            # Claiming in the shared store ensures only one renders it.
+            if not STORE.claim(rid):
+                continue
+            worker_started_at = perf_counter()
+            heartbeat_stop, heartbeat_thread = _start_job_heartbeat(rid)
             job = STORE.get(rid)
+            if not job:
+                continue
             payload = job["payload"]
             product = payload["product"]
+            yearly_request_data = payload.get("yearly_forecast_request") or {}
+            yearly_chart_data = yearly_request_data.get("chart_input") or {}
+            western_yearly_timing = (
+                product == "yearly_forecast_report_pdf"
+                and str(yearly_chart_data.get("system") or "western").casefold()
+                == "western"
+            )
+            yearly_llm_enabled = bool(yearly_request_data.get("llm", True))
+            if western_yearly_timing:
+                created_at = job.get("created_at")
+                if created_at is not None:
+                    try:
+                        queue_wait_ms = max(0.0, (wall_time() - float(created_at)) * 1000.0)
+                    except (TypeError, ValueError, OverflowError):
+                        queue_wait_ms = None
+                if queue_wait_ms is not None:
+                    _log_western_yearly_timing(
+                        rid,
+                        "queue_wait",
+                        queue_wait_ms,
+                        llm_enabled=yearly_llm_enabled,
+                        details="from_request_creation_to_worker_claim",
+                    )
             ci = payload.get("chart_input")
             brand = payload.get("branding") or {}
             options = payload.get("options") or {}
@@ -115,6 +274,225 @@ def worker_loop() -> None:
                 render_viewmodel_pdf(
                     vm, str(out), branding=brand, template_name="full_natal.html.j2"
                 )
+            elif product == "natal_full_report_pdf":
+                request_data = payload.get("natal_report_request")
+                if not request_data:
+                    raise ValueError(
+                        "natal_full_report_pdf requires 'natal_report_request'"
+                    )
+                from ..schemas.natal_report import NatalReportRequest
+                from ..services.orchestrators.natal_full import build_viewmodel
+                from ..services.natal_report_pdf import render_natal_report_pdf
+
+                natal_request = NatalReportRequest.model_validate(request_data)
+                chart_input = natal_request.chart_input.model_dump(mode="json")
+                vm = build_viewmodel(
+                    chart_input,
+                    name=natal_request.name,
+                    place_label=natal_request.place_label,
+                    include_interpretation=natal_request.include_interpretation,
+                    include_remedies=natal_request.include_remedies,
+                    include_dasha=natal_request.include_dasha,
+                    interpretation_options=natal_request.options.model_dump(
+                        exclude_none=True
+                    ),
+                )
+                place = chart_input.get("place") or {}
+                vm["header"].update(
+                    {
+                        "birth_date": chart_input.get("date"),
+                        "birth_time": chart_input.get("time"),
+                        "birth_time_label": _natal_birth_time_label(chart_input),
+                        "timezone": place.get("tz"),
+                        "time_known": chart_input.get("time_known", True),
+                        "birth_time_precision": chart_input.get("birth_time_precision"),
+                        "birth_time_uncertainty_minutes": chart_input.get("birth_time_uncertainty_minutes"),
+                        "include_dasha": natal_request.include_dasha,
+                    }
+                )
+                if natal_request.llm:
+                    from ..services.natal_report_llm import generate_natal_report_narratives
+                    from ..services.natal_qa_editor import qa_edit_natal_narratives
+                    from ..services.natal_report_pdf import build_natal_llm_source_fields
+
+                    source_fields = build_natal_llm_source_fields(vm)
+                    vm["llm_enabled"] = True
+                    narrative_options = natal_request.options.model_dump(exclude_none=True)
+                    narrative_options["chart_system"] = str(chart_input.get("system") or "western").casefold()
+                    narratives = asyncio.run(
+                        generate_natal_report_narratives(
+                            source_fields,
+                            options=narrative_options,
+                        )
+                    )
+                    vm["llm_narratives"] = qa_edit_natal_narratives(
+                        narratives,
+                        source_fields,
+                        language=natal_request.options.language,
+                    )
+                owner_segment = payload.get("owner_segment")
+                report_dir = _ASSETS_BASE / owner_segment if owner_segment else _ASSETS_BASE
+                report_dir.mkdir(parents=True, exist_ok=True)
+                out = report_dir / f"{rid}.pdf"
+                render_natal_report_pdf(vm, out, branding=brand)
+            elif product == "career_forecast_pdf":
+                career_forecast = payload.get("career_forecast")
+                if not career_forecast:
+                    request_data = payload.get("career_report_request")
+                    if not request_data:
+                        raise ValueError(
+                            "career_forecast_pdf requires a report request payload"
+                        )
+                    from ..services.career_report_preparation import prepare_career_report
+
+                    as_of_value = payload.get("as_of_date")
+                    if not as_of_value:
+                        raise ValueError(
+                            "career_forecast_pdf requires 'as_of_date' in payload"
+                        )
+                    career_forecast = asyncio.run(
+                        prepare_career_report(
+                            request_data,
+                            as_of_date=date.fromisoformat(as_of_value),
+                        )
+                    )
+                owner_segment = payload.get("owner_segment")
+                report_dir = _ASSETS_BASE / owner_segment if owner_segment else _ASSETS_BASE
+                report_dir.mkdir(parents=True, exist_ok=True)
+                out = report_dir / f"{rid}.pdf"
+                report_json = (
+                    (career_forecast.get("report_content") or {}).get("l3_contract")
+                )
+                if isinstance(report_json, dict):
+                    # Keep the validated JSON endpoint usable without retaining
+                    # the full chart, forecast, and interpretation payload in
+                    # frequently polled job metadata.
+                    STORE.store_career_report_json(rid, report_json)
+                render_career_forecast_pdf(
+                    career_forecast, str(out), branding=brand
+                )
+            elif product == "yearly_forecast_report_pdf":
+                request_data = payload.get("yearly_forecast_request")
+                if not request_data:
+                    raise ValueError(
+                        "yearly_forecast_report_pdf requires 'yearly_forecast_request'"
+                    )
+                from ..schemas.yearly_forecast_report import YearlyForecastRequest
+                from ..services.yearly_forecast_report import (
+                    build_interpreted_yearly_report,
+                    render_yearly_report_to_path,
+                )
+
+                yearly_request = YearlyForecastRequest.model_validate(request_data)
+                current_stage = "yearly_report_build"
+                yearly_build_started = perf_counter()
+                if western_yearly_timing:
+                    _start_western_yearly_timing(
+                        rid, "report_build_total", llm_enabled=yearly_llm_enabled
+                    )
+                try:
+                    yearly_report = asyncio.run(
+                        build_interpreted_yearly_report(
+                            yearly_request,
+                            report_id=rid if western_yearly_timing else None,
+                        )
+                    )
+                finally:
+                    if western_yearly_timing:
+                        _log_western_yearly_timing(
+                            rid,
+                            "report_build_total",
+                            (perf_counter() - yearly_build_started) * 1000.0,
+                            llm_enabled=yearly_llm_enabled,
+                        )
+                current_stage = "report_json_storage"
+                report_store_started = perf_counter()
+                if western_yearly_timing:
+                    _start_western_yearly_timing(
+                        rid, "report_json_storage", llm_enabled=yearly_llm_enabled
+                    )
+                STORE.store_report_output(
+                    rid,
+                    "yearly_forecast",
+                    yearly_report.model_dump(mode="json"),
+                )
+                if western_yearly_timing:
+                    _log_western_yearly_timing(
+                        rid,
+                        "report_json_storage",
+                        (perf_counter() - report_store_started) * 1000.0,
+                        llm_enabled=yearly_llm_enabled,
+                    )
+                owner_segment = payload.get("owner_segment")
+                report_dir = _ASSETS_BASE / owner_segment if owner_segment else _ASSETS_BASE
+                report_dir.mkdir(parents=True, exist_ok=True)
+                out = report_dir / f"{rid}.pdf"
+                render_options = dict(request_data.get("options") or {})
+                if request_data.get("name"):
+                    render_options["name"] = request_data["name"]
+                if request_data.get("place_label"):
+                    render_options["place_label"] = request_data["place_label"]
+                current_stage = "pdf_render"
+                pdf_render_started = perf_counter()
+                if western_yearly_timing:
+                    _start_western_yearly_timing(
+                        rid, "pdf_render", llm_enabled=yearly_llm_enabled
+                    )
+                try:
+                    render_yearly_report_to_path(
+                        yearly_report,
+                        out,
+                        branding=brand,
+                        chart_input=request_data.get("chart_input") or {},
+                        options=render_options,
+                    )
+                finally:
+                    if western_yearly_timing:
+                        _log_western_yearly_timing(
+                            rid,
+                            "pdf_render",
+                            (perf_counter() - pdf_render_started) * 1000.0,
+                            llm_enabled=yearly_llm_enabled,
+                        )
+            elif product == "monthly_forecast_report_pdf":
+                request_data = payload.get("monthly_forecast_request")
+                if not request_data:
+                    raise ValueError(
+                        "monthly_forecast_report_pdf requires 'monthly_forecast_request'"
+                    )
+                from ..services.monthly_forecast_report import (
+                    build_monthly_forecast_report,
+                )
+
+                chart_input = request_data.get("chart_input") or {}
+                monthly_options = request_data.get("options") or {}
+                report_json, pdf_context = asyncio.run(
+                    build_monthly_forecast_report(
+                        chart_input,
+                        monthly_options,
+                        name=request_data.get("name"),
+                        place_label=request_data.get("place_label"),
+                        llm=bool(request_data.get("llm")),
+                    )
+                )
+                report_json["pdf_download_url"] = f"/v1/reports/{rid}/download"
+                STORE.store_report_output(rid, "monthly_forecast", report_json)
+
+                owner_segment = payload.get("owner_segment")
+                report_dir = _ASSETS_BASE / owner_segment if owner_segment else _ASSETS_BASE
+                report_dir.mkdir(parents=True, exist_ok=True)
+                out = report_dir / f"{rid}.pdf"
+                from ..services.monthly_horoscope_pdf import render_monthly_horoscope_pdf
+
+                render_monthly_horoscope_pdf(
+                    pdf_context,
+                    out,
+                    chart_input=chart_input,
+                    options=monthly_options,
+                    name=request_data.get("name"),
+                    place_label=request_data.get("place_label"),
+                    branding=brand,
+                )
             elif product == "full_yearly_pdf":
                 vm = payload.get("viewmodel")
                 if not vm:
@@ -145,11 +523,95 @@ def worker_loop() -> None:
                 )
             else:
                 raise ValueError("UNKNOWN_PRODUCT")
-            STORE.update(rid, status="done", file_path=str(out))
-        except Exception:
+            current_stage = "pdf_validation"
+            pdf_validation_started = perf_counter()
+            if western_yearly_timing:
+                _start_western_yearly_timing(
+                    rid, "pdf_validation", llm_enabled=yearly_llm_enabled
+                )
+            try:
+                _validate_rendered_pdf(out)
+            finally:
+                if western_yearly_timing:
+                    _log_western_yearly_timing(
+                        rid,
+                        "pdf_validation",
+                        (perf_counter() - pdf_validation_started) * 1000.0,
+                        llm_enabled=yearly_llm_enabled,
+                    )
+            # The rendered PDF and status are sufficient after completion; do
+            # not retain the full birth-chart/report payload indefinitely.
+            completed = {"status": "done", "file_path": str(out), "payload": None}
+            if product in {
+                "career_forecast_pdf",
+                "natal_full_report_pdf",
+                "yearly_forecast_report_pdf",
+                "monthly_forecast_report_pdf",
+            }:
+                owner_segment = payload.get("owner_segment")
+                storage_key = _report_storage_key(rid, owner_segment)
+                current_stage = "report_storage_upload"
+                upload_started = perf_counter()
+                if western_yearly_timing:
+                    _start_western_yearly_timing(
+                        rid,
+                        "report_storage_upload_and_url",
+                        llm_enabled=yearly_llm_enabled,
+                    )
+                try:
+                    uploaded = _upload_to_s3(out, storage_key)
+                    if _should_use_s3() and not uploaded:
+                        raise RuntimeError("REPORT_S3_UPLOAD_FAILED")
+                    completed["download_url"] = _resolve_download_url(
+                        rid, owner_segment, storage_key if uploaded else None
+                    )
+                    completed["storage_key"] = storage_key if uploaded else None
+                    completed["owner_segment"] = owner_segment
+                finally:
+                    if western_yearly_timing:
+                        _log_western_yearly_timing(
+                            rid,
+                            "report_storage_upload_and_url",
+                            (perf_counter() - upload_started) * 1000.0,
+                            llm_enabled=yearly_llm_enabled,
+                        )
+            current_stage = "job_completion_update"
+            STORE.update(rid, **completed)
+            current_stage = None
+        except Exception as exc:
+            if western_yearly_timing:
+                _timing_logger.error(
+                    "WESTERN_YEARLY_TIMING report_id=%s stage_failed=%s error_type=%s",
+                    rid,
+                    current_stage or "unknown",
+                    type(exc).__name__,
+                )
             traceback.print_exc()
-            STORE.update(rid, status="error", error="RENDER_FAILED")
+            error = "RENDER_FAILED"
+            app_env = (os.getenv("APP_ENV") or "development").strip().lower()
+            if app_env in {"dev", "development", "local"}:
+                detail = str(exc).strip().replace("\r", " ").replace("\n", " ")
+                error = f"RENDER_FAILED: {type(exc).__name__}"
+                if detail:
+                    error += f": {detail[:300]}"
+            STORE.update(rid, status="error", error=error, payload=None)
         finally:
+            if heartbeat_stop is not None:
+                heartbeat_stop.set()
+            if heartbeat_thread is not None:
+                heartbeat_thread.join(timeout=1)
+            if western_yearly_timing and worker_started_at is not None:
+                worker_duration_ms = (perf_counter() - worker_started_at) * 1000.0
+                details = f"queue_wait_ms={queue_wait_ms:.1f}" if queue_wait_ms is not None else ""
+                if queue_wait_ms is not None:
+                    details += f" end_to_end_ms={queue_wait_ms + worker_duration_ms:.1f}"
+                _log_western_yearly_timing(
+                    rid,
+                    "worker_total",
+                    worker_duration_ms,
+                    llm_enabled=yearly_llm_enabled,
+                    details=details,
+                )
             Q.task_done()
 
 
@@ -164,6 +626,13 @@ def ensure_worker_started() -> None:
         return
 
     _ASSETS_BASE.mkdir(parents=True, exist_ok=True)
+    for stale_id in STORE.requeue_stale_processing(_JOB_LEASE_SECONDS):
+        Q.put(stale_id)
+    # Recover jobs that were persisted as queued before a process restart.
+    # Duplicate IDs across API workers are safe because worker_loop claims them
+    # atomically through the shared SQLite store.
+    for rid in STORE.queued_ids():
+        Q.put(rid)
     _worker_thread = threading.Thread(target=worker_loop, daemon=True)
     _worker_thread.start()
 

@@ -1,7 +1,9 @@
 from collections import defaultdict
 from datetime import datetime, timedelta
+import calendar
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from ..yearly_defaults import DEFAULT_YEARLY_TRANSIT_BODIES
 
 if TYPE_CHECKING:  # pragma: no cover - import for typing only
     from .transits_engine import PLANET_EXPRESSIONS as _PLANET_EXPRESSIONS_T
@@ -212,18 +214,35 @@ def _area_focus(area: str, events: List[Dict[str, Any]], fallback_guidance: str)
     }
 
 
-def yearly_payload(chart_input: Dict[str, Any], options: Dict[str, Any]) -> Dict[str, Any]:
+def yearly_payload(
+    chart_input: Dict[str, Any],
+    options: Dict[str, Any],
+    *,
+    report_id: str | None = None,
+    llm_enabled: bool = True,
+) -> Dict[str, Any]:
     from .yearly_western import build_yearly_western_payload, is_western_enabled
+    from .chart_settings import normalize_yearly_chart_settings
+
+    # Resolve one canonical house system before dispatch. In particular, the
+    # yearly Western default is Whole Sign; passing an unset chart onward would
+    # let the transit engine independently default its natal houses to Placidus.
+    chart_input = normalize_yearly_chart_settings(chart_input)
 
     if is_western_enabled(chart_input):
-        return build_yearly_western_payload(chart_input, options)
+        return build_yearly_western_payload(
+            chart_input,
+            options,
+            report_id=report_id,
+            llm_enabled=llm_enabled,
+        )
 
     year = options["year"]
     opts = {
         "from_date": f"{year}-01-01",
         "to_date": f"{year}-12-31",
         "step_days": options.get("step_days", 1),
-        "transit_bodies": options.get("transit_bodies"),
+        "transit_bodies": options.get("transit_bodies") or list(DEFAULT_YEARLY_TRANSIT_BODIES),
         "aspects": options.get("aspects"),
     }
     events = _compute_transits(chart_input, opts)
@@ -237,13 +256,15 @@ def yearly_payload(chart_input: Dict[str, Any], options: Dict[str, Any]) -> Dict
 
 def monthly_payload(chart_input: Dict[str, Any], options: Dict[str, Any]) -> Dict[str, Any]:
     y, m = options["year"], options["month"]
-    from_d, to_d = f"{y}-{m:02d}-01", f"{y}-{m:02d}-28"
+    last_day = calendar.monthrange(int(y), int(m))[1]
+    from_d, to_d = f"{y}-{m:02d}-01", f"{y}-{m:02d}-{last_day:02d}"
     opts = {
         "from_date": from_d,
         "to_date": to_d,
         "step_days": options.get("step_days", 1),
         "transit_bodies": options.get("transit_bodies"),
         "aspects": options.get("aspects"),
+        "natal_targets": options.get("natal_targets"),
     }
     events = _compute_transits(chart_input, opts)
     highlights = sorted(events, key=lambda x: -x["score"])[:10]

@@ -74,3 +74,4 @@ class YearlyViewModel(BaseModel):
     key_dates: List[KeyDateVM]
     vedic_extras: Optional[VedicYVM] = None
     assets: AssetsY = AssetsY()
+    meta: Optional[Dict[str, Any]] = None

@@ -1,4 +1,7 @@
 
+from math import isfinite
+
+
 MAJOR = {
     "conjunction": 0,
     "opposition": 180,
@@ -27,6 +30,25 @@ def _angle_diff(a: float, b: float) -> float:
 
     return abs((a - b + 180) % 360 - 180)
 
+
+def _is_applying(lon1: float, lon2: float, speed1: float, speed2: float, exact: float) -> bool | None:
+    """An aspect applies when its distance from exactness is decreasing."""
+    signed_separation = (lon1 - lon2 + 180) % 360 - 180
+    separation = abs(signed_separation)
+    try:
+        relative_speed = float(speed1) - float(speed2)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not isfinite(relative_speed):
+        return None
+    separation_rate = (1 if signed_separation > 0 else -1) * relative_speed
+    distance_from_exact = separation - exact
+    # At exactness, or when relative motion is stationary, direction cannot
+    # be truthfully described as applying or separating at that instant.
+    if abs(distance_from_exact) <= 1e-8 or abs(separation_rate) <= 1e-12:
+        return None
+    return distance_from_exact * separation_rate < 0
+
 def find_aspects(positions: dict, policy: dict|None=None) -> list[dict]:
     policy = policy or {"types": list(MAJOR.keys()), "orbs": DEFAULT_ORB}
     res = []
@@ -53,7 +75,11 @@ def find_aspects(positions: dict, policy: dict|None=None) -> list[dict]:
                         "p2": p2,
                         "type": canonical,
                         "orb": round(abs(d-exact), 2),
-                        "applying": positions[p1]["speed_lon"] > positions[p2]["speed_lon"],
+                        "applying": _is_applying(
+                            lon1, lon2,
+                            positions[p1]["speed_lon"], positions[p2]["speed_lon"],
+                            exact,
+                        ),
                     })
     return sorted(res, key=lambda x: x["orb"])
 

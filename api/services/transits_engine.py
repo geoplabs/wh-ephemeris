@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
-from typing import Dict, Any, List, Optional
+import math
+from typing import Callable, Dict, Any, List, Optional, Sequence
 from . import ephem, aspects as aspects_svc, houses as houses_svc
 from .transit_math import is_applying
 from .constants import sign_name_from_lon
@@ -20,6 +21,52 @@ PLANET_WEIGHTS = {"Saturn":3,"Jupiter":2,"Mars":2,"Sun":1,"Venus":1,"Mercury":1,
 FAST_MOVING_PLANETS = {"Moon", "Mercury", "Venus", "Sun", "Mars"}
 SLOW_MOVING_PLANETS = {"Saturn", "Jupiter", "Uranus", "Neptune", "Pluto", "Chiron", "TrueNode"}
 ANGLE_POINTS = {"Ascendant", "Midheaven", "Descendant", "IC"}
+_NATAL_ANGLE_ALIASES = {
+    "asc": "Ascendant",
+    "ascendant": "Ascendant",
+    "mc": "Midheaven",
+    "midheaven": "Midheaven",
+    "dsc": "Descendant",
+    "desc": "Descendant",
+    "descendant": "Descendant",
+    "ic": "IC",
+}
+_DEFAULT_TRANSIT_ANGLES = ("Ascendant", "Midheaven")
+_TIME_DEPENDENT_NATAL_POINTS = {
+    "moon", "ascendant", "asc", "midheaven", "mc", "descendant", "desc", "ic",
+    "vertex", "partoffortune", "partofspirit",
+}
+
+
+def _canonical_natal_angle(value: Any) -> Optional[str]:
+    """Map common angle abbreviations/names to the canonical natal-map key."""
+    token = str(value or "").strip().casefold().replace("_", "").replace(" ", "")
+    return _NATAL_ANGLE_ALIASES.get(token)
+
+
+def _requested_transit_angles(aspect_policy: Dict[str, Any]) -> set[str]:
+    """Resolve angle targets, preserving the legacy ASC/MC default.
+
+    An explicit empty list disables angle contacts. DSC and IC are valid
+    targets when requested; their positions are derived from the calculated
+    Ascendant and Midheaven axes.
+    """
+    configured = aspect_policy.get("to_angles")
+    if configured is None:
+        return set(_DEFAULT_TRANSIT_ANGLES)
+    if isinstance(configured, str):
+        configured = [configured]
+    if not isinstance(configured, (list, tuple, set)):
+        return set()
+    return {
+        canonical
+        for item in configured
+        if (canonical := _canonical_natal_angle(item)) is not None
+    }
+
+
+def _canonical_natal_target(value: Any) -> str:
+    return _canonical_natal_angle(value) or str(value)
 
 PLANET_EXPRESSIONS: Dict[str, Dict[str, str]] = {
     "Sun": {"descriptor": "Radiant", "theme": "self-expression"},
@@ -70,26 +117,68 @@ def _intensity_adverb(score: float) -> str:
     return "Subtly"
 
 def _interpretive_note(transit_body: str, natal_body: str, aspect: str, score: float) -> str:
-    t_expr = PLANET_EXPRESSIONS.get(transit_body, {"descriptor": "Dynamic", "theme": "momentum"})
     n_expr = PLANET_EXPRESSIONS.get(natal_body, {"descriptor": "core", "theme": "life areas"})
-    tone = ASPECT_PHRASES.get(aspect, "influence on")
-    guidance = ASPECT_GUIDANCE.get(aspect, "Stay mindful of the shifting tone.")
-    adverb = _intensity_adverb(score)
-    descriptor = t_expr["descriptor"]
     theme = n_expr["theme"]
-    headline = f"{adverb} {descriptor.lower()} {tone} {theme}".strip()
-    # Capitalize first letter for readability
-    headline = headline[0].upper() + headline[1:]
-    return f"{headline}. {guidance}"
+    normalized_aspect = str(aspect or "").casefold()
+    strength = _intensity_adverb(score).casefold()
+    strength = {
+        "powerfully": "strong",
+        "strongly": "clear",
+        "notably": "noticeable",
+        "gently": "gentle",
+        "subtly": "subtle",
+    }.get(strength, "noticeable")
+    readings = {
+        "conjunction": f"This conjunction may put a {strength} focus on {theme}.",
+        "opposition": f"This opposition may bring {strength} tension around {theme}.",
+        "square": f"This square may bring {strength} friction around {theme}.",
+        "trine": f"This trine may offer {strength} support for {theme}.",
+        "sextile": f"This sextile may create a {strength} opening related to {theme}.",
+        "quincunx": f"This quincunx may call for {strength} adjustments around {theme}.",
+    }
+    guidance = {
+        "conjunction": "Choose how to direct the combined focus.",
+        "opposition": "Compare the needs involved before deciding.",
+        "square": "Choose one practical adjustment and review how it works.",
+        "trine": "Use supportive conditions to make steady progress.",
+        "sextile": "Consider whether an opening fits your priorities.",
+        "quincunx": "Make one deliberate adjustment and check the result.",
+    }.get(normalized_aspect, "Use the contact as a prompt for reflection, not as a prediction.")
+    reading = readings.get(normalized_aspect, f"This contact may bring {theme} into focus.")
+    return f"{reading} {guidance}"
 
 def _utc_date(y,m,d,h=12)->datetime:
     return datetime(y,m,d,h,0,0,tzinfo=timezone.utc)
 
-def _daterange_utc(d0: str, d1: str, step_days: int, step_hours: Optional[int] = None):
-    """Yield datetimes between two dates at the requested cadence."""
+def _parse_scan_boundary_utc(value: str | datetime) -> datetime:
+    """Parse a scan boundary, retaining the legacy noon UTC date-only rule."""
+    if isinstance(value, datetime):
+        parsed = value
+    else:
+        text = str(value)
+        if "T" not in text and " " not in text:
+            text = f"{text}T12:00:00+00:00"
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
 
-    a = datetime.fromisoformat(d0 + "T12:00:00+00:00")
-    b = datetime.fromisoformat(d1 + "T12:00:00+00:00")
+
+def _daterange_utc(
+    d0: str | datetime,
+    d1: str | datetime,
+    step_days: int,
+    step_hours: Optional[int] = None,
+    *,
+    ensure_end: bool = False,
+):
+    """Yield UTC samples between boundaries at the requested cadence.
+
+    Date-only inputs retain the historical noon UTC interpretation. Callers
+    that need calendar-accurate intervals can supply aware ISO datetimes.
+    """
+    a = _parse_scan_boundary_utc(d0)
+    b = _parse_scan_boundary_utc(d1)
 
     if step_hours and step_hours > 0:
         delta = timedelta(hours=step_hours)
@@ -97,9 +186,13 @@ def _daterange_utc(d0: str, d1: str, step_days: int, step_hours: Optional[int] =
         delta = timedelta(days=step_days)
 
     cur = a
+    last: Optional[datetime] = None
     while cur <= b:
         yield cur
+        last = cur
         cur = cur + delta
+    if ensure_end and last != b:
+        yield b
 
 def _severity_score(aspect:str, orb:float, orb_limit:float, t_body:str)->float:
     """Calculate score with proper polarity: negative=supportive, positive=friction."""
@@ -117,10 +210,20 @@ def _severity_score(aspect:str, orb:float, orb_limit:float, t_body:str)->float:
 def _natal_positions(chart_input: Dict[str,Any]) -> Dict[str,Dict[str,float]]:
     # compute natal positions (tropical or sidereal based on chart_input.system)
     sidereal = (chart_input["system"] == "vedic")
-    ayan = (chart_input.get("options") or {}).get("ayanamsha","lahiri") if sidereal else None
+    options = chart_input.get("options") or {}
+    ayan = options.get("ayanamsha","lahiri") if sidereal else None
+    lunar_node = ephem.normalize_lunar_node(options.get("lunar_node"))
     jd = ephem.to_jd_utc(chart_input["date"], chart_input["time"], chart_input["place"]["tz"])
-    pos = ephem.positions_ecliptic(jd, sidereal=sidereal, ayanamsha=ayan)
-    out = {k: {"lon": v["lon"], "speed_lon": v["speed_lon"]} for k,v in pos.items()}
+    pos = ephem.positions_ecliptic(
+        jd, sidereal=sidereal, ayanamsha=ayan, lunar_node=lunar_node
+    )
+    time_known = chart_input.get("time_known", True) is not False
+    out = {
+        k: {"lon": v["lon"], "speed_lon": v["speed_lon"]}
+        for k, v in pos.items()
+        if v.get("calculation_status") != "unavailable"
+        and (time_known or str(k).casefold() != "moon")
+    }
     # add angles if time known
     if chart_input.get("time_known", True):
         house_system = (
@@ -137,9 +240,13 @@ def _natal_positions(chart_input: Dict[str,Any]) -> Dict[str,Dict[str,float]]:
             chart_input["place"]["lat"],
             chart_input["place"]["lon"],
             hs_key,
+            sidereal=sidereal,
+            ayanamsha=ayan or "lahiri",
         )
         out["Ascendant"] = {"lon": hs["asc"], "speed_lon": 0.0}
         out["Midheaven"] = {"lon": hs["mc"],  "speed_lon": 0.0}
+        out["Descendant"] = {"lon": (hs["asc"] + 180.0) % 360.0, "speed_lon": 0.0}
+        out["IC"] = {"lon": (hs["mc"] + 180.0) % 360.0, "speed_lon": 0.0}
     return out
 
 def _natal_point_type(natal_name: str) -> str:
@@ -156,50 +263,126 @@ def _calculate_exact_hit_time(
     natal_lon: float,
     aspect_angle: float,
     base_date: datetime,
+    position_at: Optional[Callable[[datetime], Optional[float]]] = None,
 ) -> Optional[str]:
-    """Calculate exact UTC time when aspect becomes perfect.
-    
-    Only calculates for fast-moving planets with reasonable daily motion.
-    Returns ISO format string with UTC timezone.
+    """Find a verified aspect crossing near ``base_date``.
+
+    A linear speed estimate cannot reliably distinguish aspect branches or
+    applying from separating contacts. Require a position callback and bracket
+    a crossing using actual ephemeris positions. ``None`` means that no crossing
+    was verified within the search interval.
     """
-    if abs(transit_speed) < 0.01:  # Too slow to calculate precise time
+    if position_at is None:
         return None
-    
-    # Calculate angular separation using shortest arc
-    # This gives us the "aspect-like" separation (0-180°)
-    diff = (transit_lon - natal_lon) % 360
-    if diff > 180:
-        diff = 360 - diff
-    
-    # How far are we from the exact aspect angle?
-    orb = diff - aspect_angle
-    
-    # To determine direction (applying vs separating), simulate planet position in 1 hour
-    future_lon = transit_lon + (transit_speed / 24.0)
-    future_diff = (future_lon - natal_lon) % 360
-    if future_diff > 180:
-        future_diff = 360 - future_diff
-    
-    # If future separation is smaller, we're applying (negative delta)
-    # If future separation is larger, we're separating (positive delta)
-    if abs(future_diff - aspect_angle) < abs(orb):
-        # Applying - we haven't hit exact yet
-        delta = -orb
-    else:
-        # Separating - we've passed exact
-        delta = orb
-    
-    # Calculate hours to exact aspect
-    hours_to_exact = delta / (transit_speed / 24.0) if transit_speed != 0 else None
-    
-    # Allow ±72 hours to capture aspects that are active today even if exact hit was recent or upcoming
-    if hours_to_exact is None or abs(hours_to_exact) > 72:  # More than 3 days away
+    try:
+        speed = float(transit_speed)
+        natal = float(natal_lon) % 360.0
+        angle = float(aspect_angle)
+        sampled_transit = float(transit_lon) % 360.0
+    except (TypeError, ValueError, OverflowError):
         return None
-    
-    exact_time = base_date + timedelta(hours=hours_to_exact)
+    if (
+        not all(math.isfinite(value) for value in (speed, natal, angle, sampled_transit))
+        or abs(speed) < 1e-5
+        or not 0.0 <= angle <= 180.0
+    ):
+        return None
+
+    base_utc = (
+        base_date.astimezone(timezone.utc)
+        if base_date.tzinfo is not None
+        else base_date.replace(tzinfo=timezone.utc)
+    )
+    start = base_utc - timedelta(hours=72)
+    end = base_utc + timedelta(hours=72)
+    # Align with the yearly scanner's usual six-hour cadence so its existing
+    # precise-position cache can reuse the surrounding grid.
+    step = timedelta(hours=6)
+    targets = [natal + angle]
+    if angle not in (0.0, 180.0):
+        targets.append(natal - angle)
+
+    def residual_at(when: datetime, target: float) -> Optional[float]:
+        try:
+            longitude = position_at(when)
+            if longitude is None:
+                return None
+            value = float(longitude)
+        except (TypeError, ValueError, OverflowError, ArithmeticError):
+            return None
+        if not math.isfinite(value):
+            return None
+        # Signed distance to a specific branch; the other side of a square,
+        # trine, or sextile is solved as a separate target.
+        return (value - target + 180.0) % 360.0 - 180.0
+
+    candidates: List[datetime] = []
+    for target in targets:
+        previous_time: Optional[datetime] = None
+        previous_residual: Optional[float] = None
+        when = start
+        while when <= end:
+            residual = residual_at(when, target)
+            if residual is None:
+                previous_time = None
+                previous_residual = None
+                when += step
+                continue
+            if abs(residual) <= 1e-9:
+                candidates.append(when)
+                previous_time = when
+                previous_residual = residual
+                when += step
+                continue
+            if (
+                previous_time is not None
+                and previous_residual is not None
+                and previous_residual * residual < 0.0
+                and abs(previous_residual - residual) < 180.0
+            ):
+                left, right = previous_time, when
+                left_residual = previous_residual
+                valid_bracket = True
+                for _ in range(40):
+                    middle = left + (right - left) / 2
+                    middle_residual = residual_at(middle, target)
+                    if middle_residual is None:
+                        valid_bracket = False
+                        break
+                    if abs(middle_residual) <= 1e-9 or (right - left).total_seconds() <= 1.0:
+                        left = right = middle
+                        break
+                    if left_residual * middle_residual <= 0.0:
+                        right = middle
+                    else:
+                        left = middle
+                        left_residual = middle_residual
+                if valid_bracket:
+                    candidate = left + (right - left) / 2
+                    final_residual = residual_at(candidate, target)
+                    if final_residual is not None and abs(final_residual) <= 1e-4:
+                        candidates.append(candidate)
+            previous_time = when
+            previous_residual = residual
+            when += step
+
+    if not candidates:
+        return None
+    exact_time = min(
+        candidates,
+        key=lambda candidate: abs((candidate - base_utc).total_seconds()),
+    )
     return exact_time.isoformat().replace("+00:00", "Z")
 
-def _transit_positions(dt: datetime, system: str, ayan: str|None) -> Dict[str,Dict[str,float]]:
+def _transit_positions(
+    dt: datetime,
+    system: str,
+    ayan: str | None,
+    include_declination: bool = False,
+    *,
+    lunar_node: str = "true",
+    extra_bodies: Optional[Sequence[str]] = None,
+) -> Dict[str, Dict[str, float]]:
     # compute positions at the provided UTC timestamp
     dt_utc = dt.astimezone(timezone.utc)
     jd = ephem.to_jd_utc(
@@ -208,18 +391,85 @@ def _transit_positions(dt: datetime, system: str, ayan: str|None) -> Dict[str,Di
         "UTC",
     )
     sidereal = (system == "vedic")
-    pos = ephem.positions_ecliptic(jd, sidereal=sidereal, ayanamsha=(ayan or "lahiri"))
+    node_model = ephem.normalize_lunar_node(lunar_node)
+    if include_declination and extra_bodies:
+        pos = ephem.positions_ecliptic(
+            jd,
+            sidereal=sidereal,
+            ayanamsha=(ayan or "lahiri"),
+            lunar_node=node_model,
+            include_declination=True,
+            extra_bodies=extra_bodies,
+        )
+    elif include_declination:
+        pos = ephem.positions_ecliptic(
+            jd,
+            sidereal=sidereal,
+            ayanamsha=(ayan or "lahiri"),
+            lunar_node=node_model,
+            include_declination=True,
+        )
+    elif extra_bodies:
+        pos = ephem.positions_ecliptic(
+            jd,
+            sidereal=sidereal,
+            ayanamsha=(ayan or "lahiri"),
+            lunar_node=node_model,
+            extra_bodies=extra_bodies,
+        )
+    else:
+        pos = ephem.positions_ecliptic(
+            jd, sidereal=sidereal, ayanamsha=(ayan or "lahiri"),
+            lunar_node=node_model,
+        )
     # Include latitude for eclipse detection
-    return {k: {"lon": v["lon"], "speed_lon": v["speed_lon"], "lat": v.get("lat", 0)} for k,v in pos.items()}
+    positions: Dict[str, Dict[str, float]] = {}
+    for key, value in pos.items():
+        if value.get("calculation_status") == "unavailable":
+            continue
+        position = {
+            "lon": value["lon"],
+            "speed_lon": value["speed_lon"],
+            "lat": value.get("lat", 0),
+        }
+        if include_declination and value.get("decl") is not None:
+            position["decl"] = value["decl"]
+        positions[key] = position
+    return positions
 
 def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Dict[str,Any]]:
     # options
-    obs_from = opts["from_date"]; obs_to = opts["to_date"]
+    obs_from = opts.get("from_datetime_utc") or opts["from_date"]
+    obs_to = opts.get("to_datetime_utc") or opts["to_date"]
+    ensure_end_sample = bool(opts.get("ensure_end_sample", False))
     step_hours = int(opts.get("step_hours", 0) or 0)
     step = int(opts.get("step_days",1))
+    chart_options = chart_input.get("options") or {}
+    chart_node_value = chart_options.get("lunar_node")
+    requested_node_value = opts.get("lunar_node")
+    chart_node = ephem.normalize_lunar_node(chart_node_value)
+    requested_node = (
+        ephem.normalize_lunar_node(requested_node_value)
+        if requested_node_value is not None else None
+    )
+    if chart_node_value is not None and requested_node is not None and chart_node != requested_node:
+        raise ValueError(
+            "Conflicting lunar-node settings: chart_input.options.lunar_node and "
+            "lunar_node must match."
+        )
+    lunar_node = chart_node if chart_node_value is not None else (requested_node or chart_node)
+
     # Default: prioritize fast-moving planets for better caution window calculation
     default_bodies = ["Moon", "Mercury", "Venus", "Sun", "Mars", "Jupiter", "Saturn"]
-    transit_bodies = set(opts.get("transit_bodies") or default_bodies)
+    configured_bodies = opts.get("transit_bodies") or default_bodies
+    selected_node_name = "MeanNode" if lunar_node == "mean" else "TrueNode"
+    node_aliases = {"truenode", "meannode"}
+    transit_bodies = {
+        selected_node_name
+        if str(body or "").strip().casefold().replace("_", "").replace(" ", "") in node_aliases
+        else body
+        for body in configured_bodies
+    }
     policy = opts.get("aspects") or {}
     orb_limit = float(policy.get("orb_deg", 3.0))
     aspect_types = policy.get(
@@ -232,25 +482,98 @@ def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Di
         if aspects_svc.canonical_aspect(name) in aspects_svc.MAJOR
     }
 
-    natal_map = _natal_positions(chart_input)
-    natal_targets = list((opts.get("natal_targets") or list(natal_map.keys())))
+    calculation_chart = chart_input
+    if chart_node_value is None and requested_node is not None:
+        calculation_chart = dict(chart_input)
+        calculation_chart["options"] = {**chart_options, "lunar_node": lunar_node}
+    natal_map = _natal_positions(calculation_chart)
+    requested_angles = _requested_transit_angles(policy)
+    configured_natal_targets = opts.get("natal_targets")
+    if configured_natal_targets is None:
+        natal_targets = [
+            target
+            for target in natal_map
+            if target not in ANGLE_POINTS or target in requested_angles
+        ]
+    elif isinstance(configured_natal_targets, (list, tuple, set)):
+        natal_targets = [_canonical_natal_target(target) for target in configured_natal_targets]
+        natal_targets = [
+            selected_node_name
+            if str(target or "").strip().casefold().replace("_", "").replace(" ", "") in node_aliases
+            else target
+            for target in natal_targets
+        ]
+    else:
+        target = _canonical_natal_target(configured_natal_targets)
+        if str(target or "").strip().casefold().replace("_", "").replace(" ", "") in node_aliases:
+            target = selected_node_name
+        natal_targets = [target]
+    # An explicit angle policy is also an upper bound when callers provide a
+    # separate natal_targets list. This prevents to_angles from appearing to
+    # request one axis while an independently selected opposite axis is still
+    # scanned. With no explicit angle policy, explicit natal_targets retain
+    # their historical authority.
+    if "to_angles" in policy and policy.get("to_angles") is not None:
+        natal_targets = [
+            target
+            for target in natal_targets
+            if target not in ANGLE_POINTS or target in requested_angles
+        ]
+    if chart_input.get("time_known", True) is False:
+        natal_targets = [
+            target for target in natal_targets
+            if str(target or "").replace(" ", "").casefold() not in _TIME_DEPENDENT_NATAL_POINTS
+            and not str(target or "").replace(" ", "").casefold().startswith("house")
+        ]
+    if opts.get("require_complete_positions") and set(natal_targets) - set(natal_map):
+        raise ValueError("A requested natal timing target has no calculated position.")
 
     sidereal = (chart_input["system"] == "vedic")
     ayan = (chart_input.get("options") or {}).get("ayanamsha","lahiri") if sidereal else None
+    requested_extra_bodies = tuple(
+        body for body in transit_bodies if body in ephem.EXTRA_BODIES
+    )
 
     events: List[Dict[str,Any]] = []
     precise_cache: Dict[str, Dict[str, Dict[str, float]]] = {}
+
+    def _calculate_positions_at(dt: datetime, *, include_declination: bool = False):
+        extra_options = (
+            {"extra_bodies": requested_extra_bodies}
+            if requested_extra_bodies else {}
+        )
+        if lunar_node == "mean":
+            return _transit_positions(
+                dt, chart_input["system"], ayan,
+                include_declination=include_declination,
+                lunar_node=lunar_node,
+                **extra_options,
+            )
+        if include_declination:
+            return _transit_positions(
+                dt, chart_input["system"], ayan, True, **extra_options
+            )
+        if extra_options:
+            return _transit_positions(
+                dt, chart_input["system"], ayan, **extra_options
+            )
+        return _transit_positions(dt, chart_input["system"], ayan)
 
     def _positions_at(dt: datetime) -> Dict[str, Dict[str, float]]:
         key = dt.isoformat()
         cached = precise_cache.get(key)
         if cached is None:
-            cached = _transit_positions(dt, chart_input["system"], ayan)
+            cached = _calculate_positions_at(dt)
             precise_cache[key] = cached
         return cached
 
-    for dt in _daterange_utc(obs_from, obs_to, step, step_hours if step_hours > 0 else None):
-        tr = _transit_positions(dt, chart_input["system"], ayan)
+    for dt in _daterange_utc(
+        obs_from, obs_to, step, step_hours if step_hours > 0 else None,
+        ensure_end=ensure_end_sample,
+    ):
+        tr = _positions_at(dt)
+        if opts.get("require_complete_positions") and transit_bodies - set(tr):
+            raise ValueError("A requested transit body has no calculated position.")
         # restrict to transit_bodies
         T = {k:v for k,v in tr.items() if k in transit_bodies}
         for t_name, t_pos in T.items():
@@ -279,15 +602,13 @@ def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Di
                         transit_sign = sign_name_from_lon(t_pos["lon"])
                         natal_sign = sign_name_from_lon(n_pos["lon"])
                         zodiac_mode = "sidereal" if sidereal else "tropical"
-                        note = (
-                            f"{_interpretive_note(t_name, n_name, a_name, score)} "
-                            f"{phase_cap} {a_name} at {orb:.2f}° orb. "
-                            f"{t_name} (transit, {zodiac_mode}) in {transit_sign}; "
-                            f"{n_name} (natal, {zodiac_mode}) in {natal_sign}."
-                        )
                         
                         # Calculate exact hit time for fast-moving planets
                         exact_hit_time_utc = None
+                        event_position = t_pos
+                        event_time = dt
+                        event_positions = tr
+                        event_transit_longitude = float(t_pos["lon"]) % 360.0
                         if t_name in FAST_MOVING_PLANETS and abs(t_pos["speed_lon"]) > 0.01:
                             exact_hit_time_utc = _calculate_exact_hit_time(
                                 t_pos["lon"],
@@ -295,6 +616,9 @@ def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Di
                                 n_pos["lon"],
                                 a_exact,
                                 dt,
+                                position_at=lambda when, body=t_name: (
+                                    _positions_at(when).get(body, {}).get("lon")
+                                ),
                             )
                             if exact_hit_time_utc:
                                 try:
@@ -307,6 +631,16 @@ def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Di
                                     exact_positions = _positions_at(exact_dt)
                                     exact_transit = exact_positions.get(t_name)
                                     if exact_transit:
+                                        # Use the verified crossing geometry for
+                                        # the event's displayed sign, motion and
+                                        # prose as well as its timestamp/orb.
+                                        # Keep t_pos at the observation time:
+                                        # other natal targets are scanned there.
+                                        event_position = exact_transit
+                                        event_time = exact_dt
+                                        event_positions = exact_positions
+                                        event_transit_longitude = float(exact_transit["lon"]) % 360.0
+                                        transit_sign = sign_name_from_lon(event_transit_longitude)
                                         precise_diff = aspects_svc._angle_diff(
                                             exact_transit["lon"], n_pos["lon"]
                                         )
@@ -325,10 +659,20 @@ def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Di
                                         phase_cap = (
                                             "Applying" if applying else "Separating"
                                         )
+
+                        # The scan-time observation may be hours from the
+                        # crossing. Keep explanatory orb/phase/sign text tied
+                        # to whichever geometry is recorded on the event.
+                        note = (
+                            f"{_interpretive_note(t_name, n_name, a_name, score)} "
+                            f"{phase_cap} {a_name} at {orb:.2f}° orb. "
+                            f"{t_name} (transit, {zodiac_mode}) in {transit_sign}; "
+                            f"{n_name} (natal, {zodiac_mode}) in {natal_sign}."
+                        )
                         
                         # Determine transit motion (retrograde/direct)
-                        transit_motion = "retrograde" if t_pos["speed_lon"] < 0 else "direct"
-                        is_retrograde = t_pos["speed_lon"] < 0
+                        transit_motion = "retrograde" if event_position["speed_lon"] < 0 else "direct"
+                        is_retrograde = event_position["speed_lon"] < 0
                         
                         # Determine natal point type
                         natal_point_type = _natal_point_type(n_name)
@@ -338,8 +682,8 @@ def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Di
                         # 1. Station Detection
                         station_info = advanced_transits.detect_station(
                             t_name,
-                            t_pos["speed_lon"],
-                            dt,
+                            event_position["speed_lon"],
+                            event_time,
                             datetime.fromisoformat(chart_input["date"])
                         )
                         station_score = 0.0
@@ -358,8 +702,8 @@ def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Di
                         # 3. Sign Change (Ingress) Detection
                         ingress_info = advanced_transits.detect_ingress(
                             t_name,
-                            t_pos["lon"],
-                            dt,
+                            event_position["lon"],
+                            event_time,
                             {k: v["lon"] for k, v in natal_map.items()}
                         )
                         
@@ -367,8 +711,8 @@ def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Di
                         solar_relationship = None
                         if t_name != "Sun" and "Sun" in T:
                             solar_relationship = advanced_transits.calculate_solar_relationship(
-                                t_pos["lon"],
-                                T["Sun"]["lon"]
+                                event_position["lon"],
+                                event_positions["Sun"]["lon"]
                             )
                         
                         # 5. Enhanced Outer-Planet Window Duration
@@ -436,7 +780,23 @@ def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Di
                             "note": note,
                             "transit_sign": transit_sign,
                             "natal_sign": natal_sign,
+                            # Keep the calculated geometry with each event so
+                            # downstream report sections can validate contact
+                            # identity and orb without reconstructing it from
+                            # prose or sampling a different timestamp.
+                            "transit_longitude": event_transit_longitude,
+                            "natal_target_longitude": float(n_pos["lon"]) % 360.0,
                             "zodiac": zodiac_mode,
+                            "sample_time_utc": dt.isoformat().replace("+00:00", "Z"),
+                            "timing_method": (
+                                "verified_exact_crossing"
+                                if exact_hit_time_utc else "sampled_within_orb"
+                            ),
+                            "date_basis": (
+                                "verified_exact_aspect_crossing"
+                                if exact_hit_time_utc else "sampled_position_within_orb"
+                            ),
+                            "exact_contact_verified": bool(exact_hit_time_utc),
                             "transit_motion": transit_motion,
                             "natal_point_type": natal_point_type,
                             # Advanced features
@@ -457,8 +817,11 @@ def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Di
     
     # ===== SPECIAL SKY EVENTS (LUNAR CYCLE & ECLIPSES) =====
     # Add these after regular transit aspects
-    for dt in _daterange_utc(obs_from, obs_to, step, step_hours if step_hours > 0 else None):
-        tr = _transit_positions(dt, chart_input["system"], ayan)
+    for dt in _daterange_utc(
+        obs_from, obs_to, step, step_hours if step_hours > 0 else None,
+        ensure_end=ensure_end_sample,
+    ):
+        tr = _positions_at(dt)
         
         if "Moon" in tr and "Sun" in tr:
             moon = tr["Moon"]
@@ -563,7 +926,7 @@ def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Di
             
             # 5. Eclipse Detection (requires Moon latitude)
             moon_lat = tr["Moon"].get("lat", 0)  # Ecliptic latitude
-            natal_lons = {k: v["lon"] for k, v in natal_map.items()}
+            natal_lons = {k: v["lon"] for k, v in natal_map.items() if k in natal_targets}
             
             node_lon = None
             node = tr.get("TrueNode") or tr.get("MeanNode")
@@ -580,16 +943,14 @@ def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Di
             )
 
             if eclipse:
-                eclipse_score = advanced_transits.calculate_eclipse_score(eclipse)
-
                 peak_dt_utc = None
                 peak_iso = eclipse.get("peak_datetime_utc")
                 if isinstance(peak_iso, str):
                     try:
-                        peak_dt_utc = datetime.fromisoformat(
-                            peak_iso.replace("Z", "+00:00")
-                        ).astimezone(timezone.utc)
-                    except ValueError:
+                        parsed_peak = datetime.fromisoformat(peak_iso.replace("Z", "+00:00"))
+                        if parsed_peak.tzinfo is not None and parsed_peak.utcoffset() is not None:
+                            peak_dt_utc = parsed_peak.astimezone(timezone.utc)
+                    except (TypeError, ValueError, OverflowError):
                         peak_dt_utc = None
 
                 eclipse_dt = peak_dt_utc or dt
@@ -597,9 +958,22 @@ def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Di
                 if peak_dt_utc is not None:
                     exact_hit_time_utc = peak_dt_utc.isoformat().replace("+00:00", "Z")
 
+                # Recalculate the eclipse-point longitude at the authoritative
+                # maximum before assigning any natal-personalization boost.
+                # The current scan sample may be several hours from peak.
+                eclipse_positions = _positions_at(eclipse_dt)
+                eclipse_body = "Moon" if eclipse["eclipse_category"] == "lunar" else "Sun"
+                peak_point = eclipse_positions.get(eclipse_body) or {}
+                eclipse = advanced_transits.apply_eclipse_peak_personalization(
+                    eclipse,
+                    peak_point.get("lon") if peak_dt_utc is not None and peak_point else None,
+                    natal_lons,
+                )
+                eclipse_score = advanced_transits.calculate_eclipse_score(eclipse)
+
                 eclipse_event = {
                     "date": eclipse_dt.date().isoformat(),
-                    "transit_body": "Moon" if eclipse["eclipse_category"] == "lunar" else "Sun",
+                    "transit_body": eclipse_body,
                     "natal_body": "—",  # Special event, not a transit
                     "aspect": "eclipse",
                     "orb": 0.0,  # Exact by definition
@@ -615,10 +989,12 @@ def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Di
                 if exact_hit_time_utc:
                     eclipse_event["exact_hit_time_utc"] = exact_hit_time_utc
 
-                if eclipse_event["transit_body"] == "Moon":
-                    eclipse_event["transit_sign"] = sign_name_from_lon(moon["lon"])
-                else:
-                    eclipse_event["transit_sign"] = sign_name_from_lon(sun["lon"])
+                # A missing peak position must not be filled with scan-time
+                # coordinates alongside an authoritative maximum timestamp.
+                eclipse_lon = peak_point.get("lon") if peak_dt_utc is not None else None
+                if isinstance(eclipse_lon, (int, float)) and math.isfinite(float(eclipse_lon)):
+                    eclipse_event["transit_sign"] = sign_name_from_lon(eclipse_lon)
+                    eclipse_event["transit_longitude"] = float(eclipse_lon) % 360.0
                 events.append(eclipse_event)
     
     # Sort: Prioritize fast-moving planets, then by date, then by score

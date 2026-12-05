@@ -49,7 +49,7 @@ def _safe_segment(value: str) -> str:
 
 def _owner_segment(chart_input: Dict[str, Any], options: Dict[str, Any]) -> Optional[str]:
     chart_opts = chart_input.get("options") or {}
-    for key in ("user_id", "profile_id", "account_id", "profile_key"):
+    for key in ("customer_id", "user_id", "profile_id", "account_id", "profile_key"):
         candidate = options.get(key) or chart_opts.get(key)
         if candidate:
             return _safe_segment(str(candidate))
@@ -123,11 +123,16 @@ def _upload_to_s3(local_path: Path, storage_key: str) -> bool:
     if not client or not bucket:
         return False
     try:
+        extra_args = {"ContentType": "application/pdf"}
+        acl = (os.getenv("REPORTS_S3_ACL") or "").strip()
+        # New S3 buckets commonly disable ACLs; private is the bucket default.
+        if acl and acl.lower() != "private":
+            extra_args["ACL"] = acl
         client.upload_file(
             str(local_path),
             bucket,
             storage_key,
-            ExtraArgs={"ContentType": "application/pdf", "ACL": os.getenv("REPORTS_S3_ACL", "private")},
+            ExtraArgs=extra_args,
         )
         return True
     except Exception:

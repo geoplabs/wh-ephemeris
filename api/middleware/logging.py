@@ -16,7 +16,9 @@ class LoggingMiddleware(BaseHTTPMiddleware):
         log = {
             "ts": time.time(),
             "ip": request.client.host,
-            "api_key": getattr(request.state, "api_key", None),
+            # Never write the credential itself to application logs. This is
+            # only a presence bit for request diagnostics.
+            "api_key_present": bool(getattr(request.state, "api_key", None)),
             "endpoint": request.url.path,
             "status": response.status_code,
             "latency_ms": elapsed,

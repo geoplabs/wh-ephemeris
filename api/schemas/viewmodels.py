@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
 
 
@@ -59,6 +59,11 @@ class InterpretationVM(BaseModel):
 class DashaVM(BaseModel):
     maha: Optional[str] = None
     antar: Optional[str] = None
+    pratyantar: Optional[str] = None
+    maha_period: Optional[Dict[str, Any]] = None
+    antar_period: Optional[Dict[str, Any]] = None
+    pratyantar_period: Optional[Dict[str, Any]] = None
+    as_of_utc: Optional[str] = None
     start: Optional[str] = None
     end: Optional[str] = None
 
@@ -66,6 +71,7 @@ class DashaVM(BaseModel):
 class VedicExtrasVM(BaseModel):
     moon_nakshatra: Optional[Dict[str, Any]] = None
     current_dasha: Optional[DashaVM] = None
+    natal_assessments: Optional[Dict[str, Any]] = None
 
 
 class RemedyVM(BaseModel):
@@ -73,7 +79,11 @@ class RemedyVM(BaseModel):
     issue: str
     recommendation: str
     gemstone: Optional[str] = None
-    cautions: List[str] = []
+    selection_basis: List[str] = Field(default_factory=list)
+    functional_beneficence: Optional[str] = None
+    gemstone_tradition: Optional[str] = None
+    gemstone_rationale: Optional[str] = None
+    cautions: List[str] = Field(default_factory=list)
 
 
 class AssetsVM(BaseModel):

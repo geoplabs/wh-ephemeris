@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import uuid
 from pathlib import Path
 from typing import Dict, Any
 
-import os
+from .report_editorial_quality import audit_rendered_pdf_advisory
+
 DEV_ASSETS_DIR = Path(os.getenv("HOME", "/opt/app")) / "data" / "dev-assets" / "reports"
 DEV_ASSETS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -101,6 +103,7 @@ def generate_panchang_report(viewmodel) -> Dict[str, Any]:
     out_path = DEV_ASSETS_DIR / f"{rid}.pdf"
     payload = viewmodel.model_dump() if hasattr(viewmodel, "model_dump") else viewmodel
     _render_pdf(payload, out_path)
+    audit_rendered_pdf_advisory(out_path, "panchang")
     download_url = f"/dev-assets/reports/{rid}.pdf"
     if hasattr(viewmodel, "assets"):
         try:

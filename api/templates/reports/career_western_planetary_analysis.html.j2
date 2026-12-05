@@ -1,0 +1,102 @@
+{% set analysis = western_planetary_analysis or {} %}
+{% if analysis.available %}
+<section class="report-page career-analysis-page">
+  <header class="page-top">
+    <div class="eyebrow">05 — PLANETARY RELATIONSHIPS AND SYSTEM-SPECIFIC ANALYSIS</div>
+    <h1>{{ analysis.title }}</h1>
+    <p class="deck">{{ analysis.intro }}</p>
+  </header>
+
+  {% set part = analysis.sections['05A'] %}
+  <section class="analysis-subsection">
+    <div class="analysis-heading"><span>05A</span><h2>{{ part.title }}</h2></div>
+    <p class="small">{{ part.intro }}</p>
+    {% if part.contacts %}
+    <table class="matrix analysis-table"><thead><tr><th scope="col">Calculated contact and meaning</th><th scope="col">Orb / limit</th><th scope="col">Career link / natal phase</th></tr></thead><tbody>
+      {% for item in part.contacts %}<tr><td><strong>{{ item.name }}</strong><br>{{ item.meaning }}</td><td>{{ '%.2f'|format(item.orb_value) }}° / {{ '%.2f'|format(item.orb_limit) }}°</td><td>{{ item.career_link }}<br>{{ item.phase }}</td></tr>{% endfor %}
+    </tbody></table>
+    <p class="small">Career-link labels describe whether the contact connects to a career angle, house or ruler. They are not scores of ability or predicted results. The configured orb limit controls inclusion, not career relevance.</p>
+    {% else %}<p>No natal aspects or angle contacts are available in the calculated chart.</p>{% endif %}
+    {% if part.explanation %}<article class="analysis-llm"><h3>Additional explanation</h3><p>{{ part.explanation }}</p></article>{% endif %}
+  </section>
+
+  {% set part = analysis.sections['05B'] %}
+  <section class="analysis-subsection analysis-new-page">
+    <div class="analysis-heading"><span>05B</span><h2>{{ part.title }}</h2></div>
+    <p class="small">{{ part.intro }}</p>
+    <table class="matrix"><thead><tr><th scope="col">Natal phase</th><th scope="col">Contacts</th><th scope="col">What it means</th></tr></thead><tbody>
+      {% for group in part.groups %}<tr><th scope="row">{{ group.label }}</th><td>{{ group.contacts|join('; ') if group.contacts else 'None' }}</td><td>{{ group.description }}</td></tr>{% endfor %}
+    </tbody></table>
+    <p class="small">A separating aspect remains part of the natal chart; an applying aspect is not a promise that it will become a career event.</p>
+    {% if part.explanation %}<article class="analysis-llm"><h3>Additional explanation</h3><p>{{ part.explanation }}</p></article>{% endif %}
+  </section>
+
+  {% set part = analysis.sections['05C'] %}
+  <section class="analysis-subsection">
+    <div class="analysis-heading"><span>05C</span><h2>{{ part.title }}</h2></div>
+    <p class="small">{{ part.intro }}</p>
+    {% if part.houses_available and part.rulers %}
+    <table class="matrix"><thead><tr><th scope="col">House / sign</th><th scope="col">Ruler placement</th><th scope="col">Next sign ruler</th></tr></thead><tbody>
+      {% for item in part.rulers %}<tr><th scope="row">House {{ item.house }} / {{ item.sign }}</th><td>{{ item.ruler }}</td><td>{{ item.dispositor }}</td></tr>{% endfor %}
+    </tbody></table>
+    <p class="small">A dispositor is the traditional ruler of the sign occupied by a planet. A chain may end with a planet ruling its own sign or return through a closed loop; that loop describes dependency, not control of the whole chart.</p>
+    {% else %}<p>Reliable house data is unavailable, so a 12-house ruler table is not inferred.</p>{% endif %}
+    {% if part.dependencies %}<h3>Final dispositors, mutual reception and house-ruler dependencies</h3>{% for item in part.dependencies %}<p>{{ item.text }}</p>{% endfor %}{% endif %}
+    {% if part.explanation %}<article class="analysis-llm"><h3>Additional explanation</h3><p>{{ part.explanation }}</p></article>{% endif %}
+  </section>
+
+  {% set part = analysis.sections['05D'] %}
+  <section class="analysis-subsection">
+    <div class="analysis-heading"><span>05D</span><h2>{{ part.title }}</h2></div>
+    <p class="small">{{ part.intro }}</p>
+    {% if part.planets %}<table class="matrix"><thead><tr><th scope="col">Planet</th><th scope="col">Sign / house</th><th scope="col">Traditional sign condition</th><th scope="col">Angular placement</th></tr></thead><tbody>
+      {% for item in part.planets %}<tr><th scope="row">{{ item.planet }}</th><td>{{ item.sign }}{% if item.house %}, house {{ item.house }}{% endif %}</td><td>{{ item.condition }}</td><td>{{ item.angularity }}</td></tr>{% endfor %}
+    </tbody></table>{% else %}<p>Classical planetary positions are unavailable for this table.</p>{% endif %}
+    <p class="small">{{ part.note }}</p>{% if part.solar_method %}<p class="small">{{ part.solar_method }}</p>{% endif %}
+    {% if part.explanation %}<article class="analysis-llm"><h3>Additional explanation</h3><p>{{ part.explanation }}</p></article>{% endif %}
+  </section>
+
+  {% set part = analysis.sections['05E'] %}
+  <section class="analysis-subsection">
+    <div class="analysis-heading"><span>05E</span><h2>{{ part.title }}</h2></div>
+    <p class="small">{{ part.intro }}</p>
+    <h3>Retrograde traditional planets</h3>
+    {% if part.retrogrades %}{% for item in part.retrogrades %}<article class="analysis-card"><h3>{{ item.placement }} — retrograde</h3>{% if item.text %}<p>{{ item.text }}</p>{% endif %}</article>{% endfor %}{% else %}<p>No traditional planet is marked retrograde among the calculated positions.</p>{% endif %}
+    <h3>Uranus, Neptune and Pluto</h3>
+    {% if part.modern %}<div class="analysis-grid">{% for item in part.modern %}<article class="analysis-card"><h3>{{ item.planet }}: {{ item.placement }}{% if item.retrograde %}, retrograde{% endif %}</h3>{% if item.text %}<p>{{ item.text }}</p>{% else %}<p>Shown as supplementary modern symbolism. Its place in the chart should be read with the traditional rulers and the rest of the chart.</p>{% endif %}</article>{% endfor %}</div>{% else %}<p>No outer-planet placement is available.</p>{% endif %}
+    <p class="small">Retrograde node motion is normal for the selected node calculation. The node axis and Chiron are discussed separately below.</p>
+    {% if part.explanation %}<article class="analysis-llm"><h3>Additional explanation</h3><p>{{ part.explanation }}</p></article>{% endif %}
+  </section>
+
+  {% set part = analysis.sections['05F'] %}
+  <section class="analysis-subsection">
+    <div class="analysis-heading"><span>05F</span><h2>{{ part.title }}</h2></div>
+    <p class="small">{{ part.intro }}</p>
+    <h3>North and South Nodes</h3>
+    {% if part.nodes %}{% for item in part.nodes %}<p>{{ item.text }}</p>{% endfor %}{% else %}<p>No node-axis interpretation is available from this chart.</p>{% endif %}
+    <h3>Chiron</h3>
+    {% if part.chiron %}{% for item in part.chiron %}<p>{{ item.text }}</p>{% endfor %}{% else %}<p>No Chiron interpretation is available from this chart.</p>{% endif %}
+    {% if part.explanation %}<article class="analysis-llm"><h3>Additional explanation</h3><p>{{ part.explanation }}</p></article>{% endif %}
+  </section>
+
+  {% set part = analysis.sections['05G'] %}
+  <section class="analysis-subsection analysis-new-page">
+    <div class="analysis-heading"><span>05G</span><h2>{{ part.title }}</h2></div>
+    <p class="small">{{ part.intro }}</p>
+    <h3>Aspect pattern checks</h3>
+    {% for item in part.patterns %}<p>{{ item.text }}</p>{% else %}<p>No complete rectangle was identified among the included contacts.</p>{% endfor %}
+    {% for item in part.t_squares %}<p>{{ item.text }}</p>{% endfor %}
+    {% if not part.t_squares %}<p class="small">No complete T-square was identified. A T-square requires one opposition and two squares to the same third point.</p>{% endif %}
+    <h3>Stelliums and concentrations</h3>
+    {% if part.stelliums %}{% for item in part.stelliums %}<article class="analysis-card"><h3>{{ item.label }}: {{ item.planets|join(', ') }}</h3><p>{{ item.text }}</p></article>{% endfor %}<p class="small">A concentration is counted when at least three of the seven traditional planets share a sign or a reliably calculated house.</p>{% else %}<p>No sign or reliable house contains three or more of the seven traditional planets. Individual placements and aspect links remain relevant.</p>{% endif %}
+    <h3>Mutual reception and sign-ruler loops</h3>
+    {% if part.cycles %}{% for item in part.cycles %}<p>{% if item.mutual %}A two-planet mutual reception{% else %}A longer sign-rulership loop{% endif %} links {{ item.planets|join(' → ') }} → {{ item.planets[0] }}. This describes connected dependencies, not a career outcome.</p>{% endfor %}{% else %}<p>No mutual reception or closed sign-rulership loop is identified among the seven traditional planets.</p>{% endif %}
+    <h3>Reinforcing links and tensions</h3>
+    <table class="matrix"><thead><tr><th scope="col">Relationship type</th><th scope="col">How to read it with chart examples</th></tr></thead><tbody>
+      {% for group in part.aspect_groups %}<tr><th scope="row">{{ group.label }}</th><td>{{ group.explanation }}{% if group.examples %} Examples: {{ group.examples|join(' ') }}{% else %} No included contact in this group.{% endif %}</td></tr>{% endfor %}
+    </tbody></table>
+    <p class="small">These are descriptions of aspect geometry. Their orb and chart context appear in 05A.</p>
+    {% if part.explanation %}<article class="analysis-llm"><h3>Additional explanation</h3><p>{{ part.explanation }}</p></article>{% endif %}
+  </section>
+</section>
+{% endif %}

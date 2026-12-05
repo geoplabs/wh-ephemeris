@@ -1,0 +1,923 @@
+{
+  "$defs": {
+    "ArchetypeAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "supported",
+            "mixed",
+            "not_supported",
+            "insufficient_data"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "evidence_claim_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Claim Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "verdict"
+      ],
+      "title": "ArchetypeAssessment",
+      "type": "object"
+    },
+    "CareerDimension": {
+      "additionalProperties": false,
+      "properties": {
+        "verdict": {
+          "enum": [
+            "supported",
+            "mixed",
+            "not_supported",
+            "insufficient_data"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "evidence_claim_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Claim Ids",
+          "type": "array"
+        },
+        "explanation": {
+          "minLength": 1,
+          "title": "Explanation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "verdict",
+        "explanation"
+      ],
+      "title": "CareerDimension",
+      "type": "object"
+    },
+    "ChartFact": {
+      "additionalProperties": false,
+      "properties": {
+        "fact_id": {
+          "minLength": 1,
+          "title": "Fact Id",
+          "type": "string"
+        },
+        "chart": {
+          "enum": [
+            "D1",
+            "D9",
+            "D10",
+            "dasha",
+            "transit"
+          ],
+          "title": "Chart",
+          "type": "string"
+        },
+        "kind": {
+          "minLength": 1,
+          "title": "Kind",
+          "type": "string"
+        },
+        "subject": {
+          "minLength": 1,
+          "title": "Subject",
+          "type": "string"
+        },
+        "calculation_source": {
+          "minLength": 1,
+          "title": "Calculation Source",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value"
+        },
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "fact_id",
+        "chart",
+        "kind",
+        "subject",
+        "calculation_source",
+        "value"
+      ],
+      "title": "ChartFact",
+      "type": "object"
+    },
+    "ChartMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "birth_time_precision": {
+          "enum": [
+            "verified",
+            "approximate",
+            "unknown"
+          ],
+          "title": "Birth Time Precision",
+          "type": "string"
+        },
+        "settings_hash": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Settings Hash",
+          "type": "string"
+        },
+        "astrological_system": {
+          "title": "Astrological System",
+          "type": "string"
+        },
+        "zodiac": {
+          "title": "Zodiac",
+          "type": "string"
+        },
+        "house_system": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "House System"
+        },
+        "ayanamsha": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ayanamsha"
+        },
+        "chart_availability": {
+          "additionalProperties": {
+            "enum": [
+              "calculated",
+              "unavailable",
+              "not_applicable"
+            ],
+            "type": "string"
+          },
+          "title": "Chart Availability",
+          "type": "object"
+        },
+        "generated_on": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Generated On",
+          "type": "string"
+        }
+      },
+      "required": [
+        "birth_time_precision",
+        "settings_hash",
+        "astrological_system",
+        "zodiac",
+        "house_system",
+        "ayanamsha",
+        "chart_availability",
+        "generated_on"
+      ],
+      "title": "ChartMetadata",
+      "type": "object"
+    },
+    "ExecutiveSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "main_finding": {
+          "minLength": 1,
+          "title": "Main Finding",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "supported",
+            "mixed",
+            "not_supported",
+            "insufficient_data"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "main_finding_claim_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Main Finding Claim Ids",
+          "type": "array"
+        },
+        "strengths": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Strengths",
+          "type": "array"
+        },
+        "constraints": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Constraints",
+          "type": "array"
+        },
+        "next_steps": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Next Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "main_finding",
+        "verdict",
+        "main_finding_claim_ids"
+      ],
+      "title": "ExecutiveSummary",
+      "type": "object"
+    },
+    "GoalSpecificAnalysis": {
+      "additionalProperties": false,
+      "properties": {
+        "self_reported_goal": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Self Reported Goal"
+        },
+        "goal_source": {
+          "enum": [
+            "user_supplied",
+            "not_supplied"
+          ],
+          "title": "Goal Source",
+          "type": "string"
+        },
+        "natal_evidence_unchanged": {
+          "const": true,
+          "enum": [
+            true
+          ],
+          "title": "Natal Evidence Unchanged",
+          "type": "boolean"
+        },
+        "profession_alignment": {
+          "enum": [
+            "supported",
+            "mixed",
+            "not_supported",
+            "insufficient_data"
+          ],
+          "title": "Profession Alignment",
+          "type": "string"
+        },
+        "achievement_alignment": {
+          "enum": [
+            "supported",
+            "mixed",
+            "not_supported",
+            "insufficient_data"
+          ],
+          "title": "Achievement Alignment",
+          "type": "string"
+        },
+        "evidence_claim_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Claim Ids",
+          "type": "array"
+        },
+        "probability_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Probability Note"
+        }
+      },
+      "required": [
+        "self_reported_goal",
+        "goal_source",
+        "natal_evidence_unchanged",
+        "profession_alignment",
+        "achievement_alignment"
+      ],
+      "title": "GoalSpecificAnalysis",
+      "type": "object"
+    },
+    "ReportClaim": {
+      "additionalProperties": false,
+      "properties": {
+        "claim_id": {
+          "minLength": 1,
+          "title": "Claim Id",
+          "type": "string"
+        },
+        "claim_type": {
+          "minLength": 1,
+          "title": "Claim Type",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "supported",
+            "mixed",
+            "not_supported",
+            "insufficient_data"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "chart_fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Chart Fact Ids",
+          "type": "array"
+        },
+        "rule_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Rule Ids",
+          "type": "array"
+        },
+        "supporting_rule_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Supporting Rule Ids",
+          "type": "array"
+        },
+        "contrary_rule_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Contrary Rule Ids",
+          "type": "array"
+        },
+        "chart_scope": {
+          "items": {
+            "enum": [
+              "D1",
+              "D9",
+              "D10",
+              "dasha",
+              "transit"
+            ],
+            "type": "string"
+          },
+          "title": "Chart Scope",
+          "type": "array"
+        },
+        "explanation": {
+          "minLength": 1,
+          "title": "Explanation",
+          "type": "string"
+        },
+        "uncertainty": {
+          "minLength": 1,
+          "title": "Uncertainty",
+          "type": "string"
+        },
+        "tradition_source_or_internal_rule_ref": {
+          "minLength": 1,
+          "title": "Tradition Source Or Internal Rule Ref",
+          "type": "string"
+        },
+        "source_reference_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Reference Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "claim_id",
+        "claim_type",
+        "verdict",
+        "explanation",
+        "uncertainty",
+        "tradition_source_or_internal_rule_ref"
+      ],
+      "title": "ReportClaim",
+      "type": "object"
+    },
+    "ReportSection": {
+      "additionalProperties": false,
+      "properties": {
+        "section_id": {
+          "minLength": 1,
+          "title": "Section Id",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "body": {
+          "minLength": 1,
+          "title": "Body",
+          "type": "string"
+        },
+        "source_kind": {
+          "enum": [
+            "astrological",
+            "self_reported",
+            "methodology"
+          ],
+          "title": "Source Kind",
+          "type": "string"
+        },
+        "technical_evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Technical Evidence Refs",
+          "type": "array"
+        },
+        "claims": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Claims",
+          "type": "array"
+        },
+        "disclaimer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Disclaimer"
+        }
+      },
+      "required": [
+        "section_id",
+        "title",
+        "body",
+        "source_kind",
+        "technical_evidence_refs"
+      ],
+      "title": "ReportSection",
+      "type": "object"
+    },
+    "SelfReportedFact": {
+      "additionalProperties": false,
+      "properties": {
+        "fact_id": {
+          "minLength": 1,
+          "title": "Fact Id",
+          "type": "string"
+        },
+        "field": {
+          "minLength": 1,
+          "title": "Field",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "string"
+        },
+        "source": {
+          "default": "user_supplied",
+          "enum": [
+            "user_supplied",
+            "system_observation"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fact_id",
+        "field",
+        "value"
+      ],
+      "title": "SelfReportedFact",
+      "type": "object"
+    },
+    "TimingWindow": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "calculated",
+            "unavailable",
+            "no_window"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "window_start": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window Start"
+        },
+        "window_end": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window End"
+        },
+        "evidence_claim_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Claim Ids",
+          "type": "array"
+        },
+        "limitations": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "status",
+        "limitations"
+      ],
+      "title": "TimingWindow",
+      "type": "object"
+    },
+    "Trace": {
+      "additionalProperties": false,
+      "properties": {
+        "rule_set_version": {
+          "minLength": 1,
+          "title": "Rule Set Version",
+          "type": "string"
+        },
+        "generator_version": {
+          "minLength": 1,
+          "title": "Generator Version",
+          "type": "string"
+        },
+        "source_fact_hash": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Source Fact Hash",
+          "type": "string"
+        },
+        "timing_fact_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timing Fact Hash"
+        },
+        "prompt_version": {
+          "minLength": 1,
+          "title": "Prompt Version",
+          "type": "string"
+        },
+        "narrative_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Narrative Model"
+        },
+        "narrative_temperature": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Narrative Temperature"
+        },
+        "allowed_rule_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Allowed Rule Ids",
+          "type": "array"
+        },
+        "allowed_claim_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Allowed Claim Ids",
+          "type": "array"
+        },
+        "allowed_reference_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Allowed Reference Ids",
+          "type": "array"
+        },
+        "rule_reference_map": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Rule Reference Map",
+          "type": "object"
+        }
+      },
+      "required": [
+        "rule_set_version",
+        "generator_version",
+        "source_fact_hash",
+        "prompt_version",
+        "narrative_model",
+        "narrative_temperature"
+      ],
+      "title": "Trace",
+      "type": "object"
+    },
+    "Uncertainty": {
+      "additionalProperties": false,
+      "properties": {
+        "birth_time_warning": {
+          "minLength": 1,
+          "title": "Birth Time Warning",
+          "type": "string"
+        },
+        "limitations": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "birth_time_warning",
+        "limitations"
+      ],
+      "title": "Uncertainty",
+      "type": "object"
+    },
+    "YogaAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "yoga_id": {
+          "minLength": 1,
+          "title": "Yoga Id",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "present",
+            "absent",
+            "uncertain"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "rule_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Rule Ids",
+          "type": "array"
+        },
+        "chart_fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Chart Fact Ids",
+          "type": "array"
+        },
+        "conditions": {
+          "items": {
+            "$ref": "#/$defs/YogaCondition"
+          },
+          "title": "Conditions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "yoga_id",
+        "status",
+        "rule_ids"
+      ],
+      "title": "YogaAssessment",
+      "type": "object"
+    },
+    "YogaCondition": {
+      "additionalProperties": false,
+      "properties": {
+        "condition_id": {
+          "minLength": 1,
+          "title": "Condition Id",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "met",
+            "not_met",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "chart_fact_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Chart Fact Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "condition_id",
+        "status"
+      ],
+      "title": "YogaCondition",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "brand": {
+      "const": "WhatHoroscope",
+      "default": "WhatHoroscope",
+      "enum": [
+        "WhatHoroscope"
+      ],
+      "title": "Brand",
+      "type": "string"
+    },
+    "report_type": {
+      "const": "career",
+      "default": "career",
+      "enum": [
+        "career"
+      ],
+      "title": "Report Type",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "career-report-v1",
+      "default": "career-report-v1",
+      "enum": [
+        "career-report-v1"
+      ],
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "chart_metadata": {
+      "$ref": "#/$defs/ChartMetadata"
+    },
+    "chart_facts": {
+      "items": {
+        "$ref": "#/$defs/ChartFact"
+      },
+      "title": "Chart Facts",
+      "type": "array"
+    },
+    "self_reported_facts": {
+      "items": {
+        "$ref": "#/$defs/SelfReportedFact"
+      },
+      "title": "Self Reported Facts",
+      "type": "array"
+    },
+    "yogas": {
+      "items": {
+        "$ref": "#/$defs/YogaAssessment"
+      },
+      "title": "Yogas",
+      "type": "array"
+    },
+    "career_archetypes": {
+      "items": {
+        "$ref": "#/$defs/ArchetypeAssessment"
+      },
+      "title": "Career Archetypes",
+      "type": "array"
+    },
+    "career_dimensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/CareerDimension"
+      },
+      "title": "Career Dimensions",
+      "type": "object"
+    },
+    "goal_specific_analysis": {
+      "$ref": "#/$defs/GoalSpecificAnalysis"
+    },
+    "timing": {
+      "items": {
+        "$ref": "#/$defs/TimingWindow"
+      },
+      "title": "Timing",
+      "type": "array"
+    },
+    "executive_summary": {
+      "$ref": "#/$defs/ExecutiveSummary"
+    },
+    "sections": {
+      "items": {
+        "$ref": "#/$defs/ReportSection"
+      },
+      "minItems": 10,
+      "title": "Sections",
+      "type": "array"
+    },
+    "claims": {
+      "items": {
+        "$ref": "#/$defs/ReportClaim"
+      },
+      "title": "Claims",
+      "type": "array"
+    },
+    "uncertainty": {
+      "$ref": "#/$defs/Uncertainty"
+    },
+    "trace": {
+      "$ref": "#/$defs/Trace"
+    }
+  },
+  "required": [
+    "chart_metadata",
+    "chart_facts",
+    "yogas",
+    "career_archetypes",
+    "career_dimensions",
+    "goal_specific_analysis",
+    "timing",
+    "executive_summary",
+    "sections",
+    "claims",
+    "uncertainty",
+    "trace"
+  ],
+  "title": "CareerReportV1",
+  "type": "object"
+}

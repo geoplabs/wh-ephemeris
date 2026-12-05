@@ -1,10 +1,10 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <title>Monthly Horoscope {{ vm.header.year }}-{{ "%02d"|format(vm.header.month) }}</title>
   <link rel="stylesheet" href="{{ css_href }}">
-  <style>:root { --brand: {{ (branding.primary_hex or '#4A3AFF')|tojson|safe }}; }</style>
+  <style>:root { --brand: {{ branding.primary_hex }}; }</style>
 </head>
 <body>
 <span style="display:none; string-set: doc_title content('Monthly Horoscope {{ vm.header.year }}-{{ "%02d"|format(vm.header.month) }}');"></span>

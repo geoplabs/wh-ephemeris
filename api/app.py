@@ -19,6 +19,7 @@ from .routers import compatibility as compatibility_router
 from .routers import remedies as remedies_router
 from .routers import interpret as interpret_router
 from .routers import natal as natal_router
+from .routers import products as products_router
 from .routers import yearly as yearly_router
 from .routers import yearly_forecast_report as yearly_report_router
 from .routers import monthly as monthly_router
@@ -81,6 +82,7 @@ app.include_router(compatibility_router.router)
 app.include_router(remedies_router.router)
 app.include_router(interpret_router.router)
 app.include_router(natal_router.router)
+app.include_router(products_router.router)
 app.include_router(yearly_router.router)
 app.include_router(yearly_report_router.router)
 app.include_router(monthly_router.router)

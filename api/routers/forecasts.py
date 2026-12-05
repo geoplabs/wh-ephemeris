@@ -11,6 +11,7 @@ from ..schemas import (
 import logging
 
 from ..services.forecast_builders import yearly_payload, monthly_payload, daily_payload
+from ..services.chart_settings import normalize_yearly_chart_settings
 from ..services.forecast_reports import generate_yearly_pdf, generate_monthly_pdf
 from ..services.daily_template import generate_daily_template
 
@@ -105,7 +106,7 @@ def compute_yearly(
         },
     )
 ):
-    chart_input = req.chart_input.model_dump()
+    chart_input = normalize_yearly_chart_settings(req.chart_input.model_dump())
     options = req.options.model_dump()
     data = yearly_payload(chart_input, options)
     pdf_url = None

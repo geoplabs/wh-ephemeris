@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, HTTPException
 from ..schemas import RemediesComputeRequest, RemediesComputeResponse
 from ..services.remedies_engine import compute_remedies
+from ..services.ephem import normalize_ayanamsha
 
 router = APIRouter(prefix="/v1/remedies", tags=["remedies"])
 
@@ -21,9 +22,17 @@ def compute_remedies_route(
         },
     )
 ):
-    items = compute_remedies(
-        req.chart_input.model_dump(), allow_gemstones=req.options.allow_gemstones
-    )
+    chart_input = req.chart_input.model_dump()
+    if chart_input.get("system") == "vedic":
+        chart_options = dict(chart_input.get("options") or {})
+        try:
+            chart_options["ayanamsha"] = normalize_ayanamsha(
+                chart_options.get("ayanamsha")
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        chart_input["options"] = chart_options
+    items = compute_remedies(chart_input, allow_gemstones=req.options.allow_gemstones)
     return RemediesComputeResponse(
         meta={"allow_gemstones": req.options.allow_gemstones},
         remedies=items,

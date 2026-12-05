@@ -71,6 +71,17 @@ tr:last-child td { border-bottom: 0; }
 /* zebra for long tables */
 .table-zebra tbody tr:nth-child(even) td { background: #fafbff; }
 
+.monthly-event-assessments { margin: 8px 0; padding: 7px 9px; border-left: 2px solid var(--brand); background: var(--panel); }
+.monthly-event-assessment + .monthly-event-assessment { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.monthly-event-assessment > p:first-child { margin-bottom: 3px; color: var(--brand); }
+.monthly-event-status { font-size: var(--small); font-weight: 600; color: var(--ink); }
+
+.planning-horizon-summary { margin: 8px 0 12px; }
+.planning-calendar-grid { align-items: start; margin-top: 8px; }
+.planning-stage-card { border-left: 3px solid var(--brand); break-inside: avoid; page-break-inside: avoid; }
+.planning-stage-card h3 { color: var(--ink); margin-top: 5px; }
+.planning-timing { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 6px; }
+
 /* ---------- Aspects tags ---------- */
 .tag { display: inline-block; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border); margin: 0 6px 6px 0; }
 .tag.ok { color: var(--ok); border-color: var(--ok); }

@@ -12,6 +12,8 @@ Author: WH Ephemeris Team
 """
 
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
+import math
 from typing import Dict, Any, List, Optional, Tuple
 from . import ephem
 from .constants import sign_name_from_lon
@@ -604,12 +606,13 @@ def calculate_declination_parallel(
     planet_declination: float,
     natal_sun_dec: Optional[float] = None,
     natal_moon_dec: Optional[float] = None,
+    orb_deg: float = 1.0,
 ) -> Dict[str, Any]:
     """
     Calculate parallels and contra-parallels to natal Sun/Moon.
     
-    Parallel: Both bodies at same declination (±1°)
-    Contra-parallel: Bodies at opposite declinations (±1°)
+    Parallel: Both bodies at the same declination within ``orb_deg``.
+    Contra-parallel: Bodies at opposite declinations within ``orb_deg``.
     
     These create subtle influences on mood and clarity windows.
     
@@ -617,45 +620,66 @@ def calculate_declination_parallel(
         planet_declination: Transit planet's declination
         natal_sun_dec: Natal Sun declination
         natal_moon_dec: Natal Moon declination
+        orb_deg: Maximum declination separation, in degrees
         
     Returns:
         Declination aspect info
     """
-    PARALLEL_ORB = 1.0  # ±1° for parallel/contra-parallel
+    try:
+        orb_limit = float(orb_deg)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("orb_deg must be a finite positive number") from exc
+    if not math.isfinite(orb_limit) or orb_limit <= 0:
+        raise ValueError("orb_deg must be a finite positive number")
+
+    planet_declination = float(planet_declination)
+    if not math.isfinite(planet_declination):
+        return {
+            "has_declination_aspect": False,
+            "aspects": [],
+            "total_bias": 0.0,
+            "orb_limit": orb_limit,
+        }
     
     declination_aspects = {
         "has_declination_aspect": False,
         "aspects": [],
         "total_bias": 0.0,
+        "orb_limit": orb_limit,
     }
     
     # Check parallel to natal Sun
     if natal_sun_dec is not None:
+        natal_sun_dec = float(natal_sun_dec)
+    if natal_sun_dec is not None and math.isfinite(natal_sun_dec):
         diff = abs(planet_declination - natal_sun_dec)
         # Contra-parallel: bodies at opposite declinations (e.g., +18° and -18°)
         # Check if planet and natal have opposite signs and similar magnitudes
         contra_diff = abs(abs(planet_declination) - abs(natal_sun_dec))
         is_opposite_sides = (planet_declination * natal_sun_dec) < 0  # Different signs
+        is_same_side = not is_opposite_sides
         
-        if diff <= PARALLEL_ORB:
+        if is_same_side and diff <= orb_limit:
             # Parallel - harmonious, supportive
             declination_aspects["has_declination_aspect"] = True
             declination_aspects["aspects"].append({
                 "type": "parallel",
                 "to": "Sun",
                 "orb": diff,
+                "orb_limit": orb_limit,
                 "effect": "clarity_support",
                 "bias": -0.3,  # Supportive
             })
             declination_aspects["total_bias"] -= 0.3
         
-        elif is_opposite_sides and contra_diff <= PARALLEL_ORB:
+        elif is_opposite_sides and contra_diff <= orb_limit:
             # Contra-parallel - tension, awareness
             declination_aspects["has_declination_aspect"] = True
             declination_aspects["aspects"].append({
                 "type": "contra_parallel",
                 "to": "Sun",
                 "orb": contra_diff,
+                "orb_limit": orb_limit,
                 "effect": "clarity_tension",
                 "bias": 0.3,  # Minor friction
             })
@@ -663,30 +687,35 @@ def calculate_declination_parallel(
     
     # Check parallel to natal Moon
     if natal_moon_dec is not None:
+        natal_moon_dec = float(natal_moon_dec)
+    if natal_moon_dec is not None and math.isfinite(natal_moon_dec):
         diff = abs(planet_declination - natal_moon_dec)
         # Contra-parallel: bodies at opposite declinations
         contra_diff = abs(abs(planet_declination) - abs(natal_moon_dec))
         is_opposite_sides = (planet_declination * natal_moon_dec) < 0  # Different signs
+        is_same_side = not is_opposite_sides
         
-        if diff <= PARALLEL_ORB:
+        if is_same_side and diff <= orb_limit:
             # Parallel - emotional attunement
             declination_aspects["has_declination_aspect"] = True
             declination_aspects["aspects"].append({
                 "type": "parallel",
                 "to": "Moon",
                 "orb": diff,
+                "orb_limit": orb_limit,
                 "effect": "mood_support",
                 "bias": -0.3,  # Supportive
             })
             declination_aspects["total_bias"] -= 0.3
         
-        elif is_opposite_sides and contra_diff <= PARALLEL_ORB:
+        elif is_opposite_sides and contra_diff <= orb_limit:
             # Contra-parallel - emotional challenge
             declination_aspects["has_declination_aspect"] = True
             declination_aspects["aspects"].append({
                 "type": "contra_parallel",
                 "to": "Moon",
                 "orb": contra_diff,
+                "orb_limit": orb_limit,
                 "effect": "mood_tension",
                 "bias": 0.3,  # Minor friction
             })
@@ -1201,14 +1230,16 @@ def detect_eclipse(
     - Solar total: +2.2, partial: +1.4 (grazing partial: +1.1)
     - Lunar total: +2.0, partial: +1.3, penumbral: +0.8
     
-    Personalization: +20-40% if within 2° of natal Sun/Moon/ASC/MC
+    Personalization: evaluated at the authoritative maximum against named
+    natal Sun/Moon/ASC/MC contacts (not against the scan-time positions).
     
     Args:
         moon_lon: Moon longitude
         sun_lon: Sun longitude
         moon_lat: Moon's ecliptic latitude (distance from ecliptic)
         forecast_datetime: Current date/time
-        natal_positions: Dict of natal positions {body: longitude}
+        natal_positions: Dict of natal positions {body: longitude}; used by
+            the peak-position personalization helper after this event resolves.
         visible_from_location: Whether eclipse is visible at observer's location
         visibility_weight: Optional percent boost (0.10-0.20) applied if visible
         node_lon: Optional longitude of the lunar node used for
@@ -1356,34 +1387,50 @@ def detect_eclipse(
     if not eclipse_info:
         return None
 
+    eclipse_family = str(eclipse_info.get("eclipse_category") or "")
+    authoritative = _swisseph_eclipse_for_day(
+        forecast_datetime.year,
+        forecast_datetime.month,
+        forecast_datetime.day,
+        is_solar=eclipse_family == "solar",
+    ) if isinstance(forecast_datetime, datetime) else None
+    if not authoritative:
+        # Latitude and phase alone can flag a nearby lunation, not confirm its
+        # event type and maximum. Omit uncertain detections from report timelines.
+        return None
+
+    authoritative_type, peak_dt = authoritative
+    family_label = "Solar" if eclipse_family == "solar" else "Lunar"
+    eclipse_info["eclipse_type"] = authoritative_type
+    eclipse_info["classification_source"] = "swisseph"
+    eclipse_info["description"] = f"{authoritative_type.title()} {family_label} Eclipse"
+    eclipse_info["banner"] = f"{authoritative_type.title()} {family_label} Eclipse"
+    eclipse_info["tone_line"] = (
+        "A calculated eclipse; read its chart contacts alongside the wider forecast."
+    )
+    eclipse_info["keywords"] = [authoritative_type, "eclipse", "review"]
+    eclipse_info["impact_level"] = (
+        "high" if authoritative_type == "penumbral" else "very_high"
+    )
+    if authoritative_type == "total" and eclipse_family == "lunar":
+        eclipse_info["aliases"] = ["Blood Moon"]
+    else:
+        eclipse_info.pop("aliases", None)
+
     try:
-        peak_dt = (
-            forecast_datetime.astimezone(timezone.utc)
-            if isinstance(forecast_datetime, datetime) and forecast_datetime.tzinfo
-            else forecast_datetime.replace(tzinfo=timezone.utc)
-            if isinstance(forecast_datetime, datetime)
-            else None
-        )
+        peak_dt = peak_dt.astimezone(timezone.utc)
     except Exception:
         peak_dt = None
 
     if peak_dt:
         eclipse_info["peak_datetime_utc"] = peak_dt.isoformat().replace("+00:00", "Z")
 
-    # Calculate personalization boost
-    personalization_boost = 0.0
-    if natal_positions:
-        key_points = ["Sun", "Moon", "Ascendant", "Midheaven"]
-        for point in key_points:
-            if point in natal_positions:
-                diff = abs(_angle_diff(moon_lon, natal_positions[point]))
-                if diff <= 2.0:
-                    # Eclipse within 2° of natal key point
-                    # Tighter orb = stronger boost
-                    boost_factor = 0.4 if diff <= 1.0 else 0.2
-                    personalization_boost = max(personalization_boost, boost_factor)
-
-    eclipse_info["personalization_boost"] = personalization_boost
+    # Do not infer personalization from the scan sample. The authoritative
+    # eclipse maximum can be hours away from that sample, so the caller must
+    # evaluate natal contacts from positions recalculated at peak_datetime_utc.
+    eclipse_info["personalization_boost"] = 0.0
+    eclipse_info["personalized_natal_contacts"] = []
+    eclipse_info["personalization_basis"] = "awaiting_authoritative_peak_positions"
 
     if visible_from_location:
         eclipse_info["visibility_boost"] = visibility_weight
@@ -1408,6 +1455,55 @@ def detect_eclipse(
     }
 
     return eclipse_info
+
+
+@lru_cache(maxsize=64)
+def _swisseph_eclipse_for_day(
+    year: int, month: int, day: int, *, is_solar: bool
+) -> Optional[Tuple[str, datetime]]:
+    """Resolve an eclipse's physical subtype and maximum from Swiss Ephemeris."""
+    try:
+        import swisseph as swe
+
+        midnight = swe.julday(year, month, day, 0.0, swe.GREG_CAL)
+        search = swe.sol_eclipse_when_glob if is_solar else swe.lun_eclipse_when
+        wanted = swe.ECL_ALLTYPES_SOLAR if is_solar else swe.ECL_ALLTYPES_LUNAR
+        candidates = []
+        for start, backwards in ((midnight - 2.0, False), (midnight + 2.0, True)):
+            flags, times = search(start, swe.FLG_SWIEPH, wanted, backwards=backwards)
+            peak_jd = float(times[0])
+            if abs(peak_jd - midnight) <= 1.5:
+                candidates.append((abs(peak_jd - midnight), int(flags), peak_jd))
+        if not candidates:
+            return None
+        _, flags, peak_jd = min(candidates, key=lambda item: item[0])
+
+        if is_solar:
+            if flags & swe.ECL_ANNULAR_TOTAL:
+                eclipse_type = "hybrid"
+            elif flags & swe.ECL_TOTAL:
+                eclipse_type = "total"
+            elif flags & swe.ECL_ANNULAR:
+                eclipse_type = "annular"
+            elif flags & swe.ECL_PARTIAL:
+                eclipse_type = "partial"
+            else:
+                return None
+        else:
+            if flags & swe.ECL_TOTAL:
+                eclipse_type = "total"
+            elif flags & swe.ECL_PARTIAL:
+                eclipse_type = "partial"
+            elif flags & swe.ECL_PENUMBRAL:
+                eclipse_type = "penumbral"
+            else:
+                return None
+
+        year, month, day, hour = swe.revjul(peak_jd, swe.GREG_CAL)
+        peak = datetime(year, month, day, tzinfo=timezone.utc) + timedelta(hours=hour)
+        return eclipse_type, peak
+    except Exception:
+        return None
 
 
 def calculate_eclipse_score(
@@ -1435,4 +1531,78 @@ def calculate_eclipse_score(
         total_score *= 1 + visibility_boost
 
     return total_score
+
+
+def apply_eclipse_peak_personalization(
+    eclipse_info: Dict[str, Any],
+    eclipse_longitude_at_peak: Optional[float],
+    natal_positions: Optional[Dict[str, Any]],
+    *,
+    max_orb_degrees: float = 2.0,
+) -> Dict[str, Any]:
+    """Attach measured close conjunctions from the authoritative eclipse peak.
+
+    The event's eclipse luminary is evaluated at the verified maximum. Only
+    named natal Sun/Moon/ASC/MC points within the stated orb are returned as
+    personal contacts; scan-time positions are never used.
+    """
+    from .aspects import _angle_diff
+
+    info = dict(eclipse_info or {})
+    contacts: List[Dict[str, Any]] = []
+    peak_verified = False
+    try:
+        peak_dt = datetime.fromisoformat(str(info.get("peak_datetime_utc") or "").replace("Z", "+00:00"))
+        peak_verified = peak_dt.tzinfo is not None and peak_dt.utcoffset() is not None
+    except (TypeError, ValueError, OverflowError):
+        pass
+    try:
+        peak_lon = float(eclipse_longitude_at_peak)
+        requested_orb_limit = float(max_orb_degrees)
+        orb_limit = min(2.0, requested_orb_limit) if math.isfinite(requested_orb_limit) else math.nan
+    except (TypeError, ValueError, OverflowError):
+        peak_lon = math.nan
+        orb_limit = math.nan
+    closest_orb = None
+    peak_position_verified = peak_verified and math.isfinite(peak_lon) and math.isfinite(orb_limit) and orb_limit > 0
+    if peak_position_verified:
+        for point in ("Sun", "Moon", "Ascendant", "Midheaven"):
+            if not isinstance(natal_positions, dict) or point not in natal_positions:
+                continue
+            value = natal_positions.get(point)
+            if isinstance(value, dict):
+                if value.get("calculation_status") == "unavailable":
+                    continue
+                value = value.get("lon", value.get("longitude"))
+            try:
+                natal_lon = float(value)
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if not math.isfinite(natal_lon):
+                continue
+            separation = _angle_diff(peak_lon, natal_lon)
+            if separation <= orb_limit:
+                closest_orb = separation if closest_orb is None else min(closest_orb, separation)
+                contacts.append({
+                    "point": point,
+                    "aspect": "conjunction",
+                    "orb": round(float(separation), 4),
+                    "natal_longitude": natal_lon % 360.0,
+                    "eclipse_longitude": peak_lon % 360.0,
+                    "orb_limit": orb_limit,
+                })
+
+    contacts.sort(key=lambda contact: (contact["orb"], contact["point"].casefold()))
+    info["personalized_natal_contacts"] = contacts
+    info["personalization_boost"] = (
+        0.4 if closest_orb is not None and closest_orb <= 1.0
+        else 0.2 if closest_orb is not None
+        else 0.0
+    )
+    info["personalization_basis"] = (
+        "verified_peak_eclipse_point_to_natal_point_conjunction"
+        if contacts else "no_qualifying_peak_contact" if peak_position_verified
+        else "no_authoritative_peak_position"
+    )
+    return info
 

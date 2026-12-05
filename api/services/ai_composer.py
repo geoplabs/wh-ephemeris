@@ -1,8 +1,8 @@
 """
-AI-powered daily forecast composer using parallel 4o-mini calls.
+AI-powered daily forecast composer using parallel GPT-6 Luna calls.
 
 Architecture:
-- 9 parallel calls to OpenAI 4o-mini for different sections
+- 9 parallel calls to OpenAI GPT-6 Luna for different sections
 - Redis caching with 24h TTL
 - Fallback to template system on failure
 - Total response time target: 2-3 seconds
@@ -30,6 +30,7 @@ except ImportError:
     OPENAI_AVAILABLE = False
 
 from api.schemas.forecasts import DailyTemplatedResponse, MorningMindset, SectionWithBullets, LoveSection, HealthSection, CautionWindow, LuckyDetails
+from .llm_client import DEFAULT_OPENAI_MODEL, chat_completion_model_options
 
 logger = logging.getLogger(__name__)
 
@@ -330,19 +331,20 @@ async def _call_openai_mini(
     
     # DEBUG: Log exactly what we're sending to GPT
     if section_type in ["header", "love"]:  # Debug these sections
-        logger.warning(f"[AI_MINI_DEBUG] Section: {section_type}")
-        logger.warning(f"[AI_MINI_DEBUG] Input payload: {json.dumps(payload, ensure_ascii=False)[:200]}")
+        logger.warning(f"[AI_GPT6_LUNA_DEBUG] Section: {section_type}")
+        logger.warning(f"[AI_GPT6_LUNA_DEBUG] Input payload: {json.dumps(payload, ensure_ascii=False)[:200]}")
     
     try:
+        model_name = os.getenv("OPENAI_MODEL", DEFAULT_OPENAI_MODEL)
         response = await client.chat.completions.create(
-            model="gpt-4o-mini",
+            model=model_name,
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_content},
             ],
-            max_tokens=max_tokens,
             temperature=temperature,
             response_format={"type": "json_object"},
+            **chat_completion_model_options(model_name, max_tokens=max_tokens),
         )
         
         content = response.choices[0].message.content
@@ -350,7 +352,7 @@ async def _call_openai_mini(
         
         # DEBUG: Log what GPT returned
         if section_type in ["header", "love"]:
-            logger.warning(f"[AI_MINI_DEBUG] GPT output: {json.dumps(result, ensure_ascii=False)[:200]}")
+            logger.warning(f"[AI_GPT6_LUNA_DEBUG] GPT output: {json.dumps(result, ensure_ascii=False)[:200]}")
         
         # Verify result has same keys as input
         if set(result.keys()) != set(payload.keys()):

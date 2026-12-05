@@ -1,12 +1,6 @@
-
-def houses(jd: float, lat: float, lon: float, system: str):
-    base = jd % 360.0
-    asc = (base + lat) % 360.0
-    mc = (base + lon) % 360.0
-    return {"asc": asc, "mc": mc}
-
 import swisseph as swe
 from .constants import sign_index_from_lon
+from .ephem import AYANAMSHA_MAP, normalize_ayanamsha
 
 HOUSE_CODE_MAP = {
     "placidus": "P",
@@ -15,10 +9,34 @@ HOUSE_CODE_MAP = {
     "regiomontanus": "R",
     "campanus": "C",
 }
+SUPPORTED_HOUSE_SYSTEMS = frozenset(HOUSE_CODE_MAP)
 
-def houses(jd_utc: float, lat: float, lon: float, system: str = "placidus"):
-    hs = HOUSE_CODE_MAP.get(system.lower(), "P")
-    cusps, ascmc = swe.houses(jd_utc, lat, lon, hs.encode())
+def houses(
+    jd_utc: float,
+    lat: float,
+    lon: float,
+    system: str = "placidus",
+    *,
+    sidereal: bool = False,
+    ayanamsha: str = "lahiri",
+):
+    normalized_system = str(system or "").strip().casefold()
+    hs = HOUSE_CODE_MAP.get(normalized_system)
+    if hs is None:
+        supported = ", ".join(sorted(HOUSE_CODE_MAP))
+        raise ValueError(
+            f"Unsupported house system '{system}'. Supported values: {supported}."
+        )
+    flags = 0
+    if sidereal:
+        # House cusps and angles must use the same zodiac as the sidereal
+        # planetary longitudes. swe.houses() is tropical; houses_ex accepts
+        # SEFLG_SIDEREAL and uses the selected Swiss Ephemeris sidereal mode.
+        ayanamsha = normalize_ayanamsha(ayanamsha)
+        mode = AYANAMSHA_MAP[ayanamsha]
+        swe.set_sid_mode(mode)
+        flags |= swe.FLG_SIDEREAL
+    cusps, ascmc = swe.houses_ex(jd_utc, lat, lon, hs.encode(), flags)
     # cusps: list of 12 values
     return {
         "asc": ascmc[0] % 360.0,

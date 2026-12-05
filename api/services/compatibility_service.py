@@ -20,7 +20,7 @@ from datetime import datetime
 from typing import Dict, Any, List, Tuple, Optional
 
 # P1: Configurable LLM settings (can be overridden via env vars)
-DEFAULT_LLM_MODEL = os.getenv("COMPATIBILITY_LLM_MODEL", "gpt-4o-mini")
+DEFAULT_LLM_MODEL = os.getenv("COMPATIBILITY_LLM_MODEL", "gpt-6-luna")
 DEFAULT_LLM_MAX_TOKENS = int(os.getenv("COMPATIBILITY_LLM_MAX_TOKENS", "2000"))
 
 from .compatibility_engine import synastry, aggregate_score, natal_positions
@@ -526,7 +526,7 @@ async def _generate_compatibility_narrative_llm(
     person2_name: Optional[str] = None,
     person1_pronouns: Optional[str] = None,
     person2_pronouns: Optional[str] = None,
-    model: Optional[str] = None,  # P1: Configurable model (defaults to env var or gpt-4o-mini)
+    model: Optional[str] = None,  # Defaults to COMPATIBILITY_LLM_MODEL or GPT-6 Luna.
     max_tokens: Optional[int] = None  # P1: Configurable token limit (defaults to env var or 2000)
 ) -> Dict[str, str]:
     """Generate personalized compatibility narrative using LLM."""

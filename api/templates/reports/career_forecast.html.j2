@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Career Forecast</title>
+  <link rel="stylesheet" href="{{ css_href }}">
+  <style>
+    :root { --brand: {{ branding.primary_hex }}; }
+    .section { margin-top: 12px; page-break-inside: avoid; }
+    .profile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .profile-item { min-height: 48px; }
+    .profile-label { color: var(--muted); font-size: var(--small); margin-bottom: 3px; }
+    .narrative { page-break-inside: avoid; }
+    .limitations { border-left-color: var(--warn); background: #fff8e9; }
+  </style>
+</head>
+<body>
+{% macro reference(r) -%}
+  {%- if r -%}
+    {{ r.name }}{% if r.sign %} in {{ r.sign }}{% endif %}{% if r.house %} (house {{ r.house }}){% endif %}{% if r.retro %}, retrograde{% endif %}
+  {%- else -%}
+    Not available
+  {%- endif -%}
+{%- endmacro %}
+{% macro house_card(label, section) -%}
+  <div class="card profile-item">
+    <div class="profile-label">{{ label }}</div>
+    {% if vm.career_profile.house_data_available %}
+      <div><strong>Sign:</strong> {{ section.sign or 'Not available' }}</div>
+      <div><strong>Ruler:</strong> {{ reference(section.ruler) }}</div>
+      <div><strong>Occupants:</strong> {{ section.occupants|join(', ') if section.occupants else 'None' }}</div>
+    {% else %}
+      <div>Omitted because reliable birth-time house data is unavailable.</div>
+    {% endif %}
+  </div>
+{%- endmacro %}
+
+<span style="display:none; string-set: doc_title content('Career Forecast');"></span>
+<div class="header">
+  <div class="brandrow">
+    {% if branding.logo_url %}
+      <img src="{{ branding.logo_url }}" alt="logo">
+    {% else %}
+      <div style="width:40px;height:40px;border-radius:8px;background:var(--brand)"></div>
+    {% endif %}
+    <div>
+      <div class="brand-title">Career Forecast</div>
+      <div class="meta">
+        {% if vm.header.name %}<span class="badge">{{ vm.header.name }}</span>{% endif %}
+        <span class="badge">{{ vm.header.system|capitalize }}</span>
+        <span class="badge">Zodiac: {{ vm.header.zodiac|capitalize }}</span>
+        <span class="badge">House: {{ vm.header.house_system }}</span>
+        {% if vm.header.ayanamsha %}<span class="badge">Ayanamsha: {{ vm.header.ayanamsha }}</span>{% endif %}
+        {% if vm.header.place_label %}<span class="badge">{{ vm.header.place_label }}</span>{% endif %}
+      </div>
+    </div>
+  </div>
+  {% if not vm.header.time_known %}
+    <div class="callout warn">Birth time is unknown. House, angle, house occupant, and dasha claims are omitted.</div>
+  {% endif %}
+</div>
+
+<div class="section">
+  <h2>Career profile</h2>
+  <div class="profile-grid">
+    {{ house_card('10th house - vocation', vm.career_profile.tenth_house) }}
+    <div class="card profile-item">
+      <div class="profile-label">Midheaven - public direction</div>
+      <div>{{ vm.career_profile.midheaven_sign or 'Not available' }}</div>
+    </div>
+    <div class="card profile-item">
+      <div class="profile-label">Sun - direction</div>
+      <div>{{ reference(vm.career_profile.sun) }}</div>
+    </div>
+    <div class="card profile-item">
+      <div class="profile-label">Saturn - effort and development</div>
+      <div>{{ reference(vm.career_profile.saturn) }}</div>
+    </div>
+    {{ house_card('2nd house - income and resources', vm.career_profile.second_house) }}
+    {{ house_card('6th house - work routine', vm.career_profile.sixth_house) }}
+  </div>
+</div>
+
+{% if vm.highlights %}
+<div class="card section">
+  <h2>Highlights</h2>
+  <ul>{% for item in vm.highlights %}<li>{{ item }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<div class="section">
+  <h2>Interpretation</h2>
+  <div class="card narrative"><h3>Vocation and public direction</h3><p>{{ vm.narrative.vocation }}</p></div>
+  <div class="card narrative" style="margin-top:8px"><h3>Work style</h3><p>{{ vm.narrative.work_style }}</p></div>
+  <div class="card narrative" style="margin-top:8px"><h3>Discipline and development</h3><p>{{ vm.narrative.discipline }}</p></div>
+  <div class="card narrative" style="margin-top:8px"><h3>Income and routine</h3><p>{{ vm.narrative.income_and_routine }}</p></div>
+</div>
+
+<div class="card section">
+  <h2>Timing context</h2>
+  <p>{{ vm.narrative.timing }}</p>
+  {% if vm.dasha_timing %}
+    <table class="table-zebra">
+      <thead><tr><th>Level</th><th>Period</th><th>Parent</th><th>Start</th><th>End</th></tr></thead>
+      <tbody>
+        {% for period in vm.dasha_timing %}
+          <tr><td>{{ period.level }}</td><td>{{ period.lord }}</td><td>{{ period.parent or '-' }}</td><td>{{ period.start }}</td><td>{{ period.end }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <div class="small">No Vimshottari periods are included for this request.</div>
+  {% endif %}
+</div>
+
+{% if vm.limitations %}
+<div class="callout limitations section">
+  <h2>Limitations</h2>
+  <ul>{% for item in vm.limitations %}<li>{{ item }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% if vm.remedies %}
+<div class="card section">
+  <h2>Optional remedies</h2>
+  {% for item in vm.remedies %}
+    <p><strong>{{ item.planet }}:</strong> {{ item.recommendation }}{% if item.cautions %}<br><span class="small">Caution: {{ item.cautions|join('; ') }}</span>{% endif %}</p>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="footer-note">
+  Astrological themes are interpretive context. Use them alongside your skills, experience, and practical circumstances.
+</div>
+</body>
+</html>

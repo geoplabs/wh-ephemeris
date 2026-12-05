@@ -1,0 +1,1089 @@
+{% set easy_english = r.career_story or r.plain_english %}
+{% set monthly_forecast = r.get('monthly_forecast') or vm.get('monthly_forecast') or {} %}
+{% set monthly_count = monthly_forecast.get('horizon_months') or monthly_forecast.get('months', [])|length %}
+{% set monthly_reading_label = (monthly_count|string ~ ' monthly readings') if monthly_count else 'Monthly readings for the selected horizon' %}
+{% set monthly_horizon_title = monthly_forecast.get('horizon_title') or (('Your next ' ~ monthly_count|string ~ ' months') if monthly_count else 'Your selected planning horizon') %}
+<!doctype html>
+<html lang="{{ r.calculation.language or 'en' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="author" content="WhatHoroscope">
+  <meta name="subject" content="Career pathways, chart interpretation, and practical development">
+  <meta name="keywords" content="career, vocation, natal chart, career planning">
+  <title>Career Pathways - {{ vm.header.name or 'Personal Report' }} | WhatHoroscope</title>
+  <link rel="stylesheet" href="{{ css_href }}">
+  <style>
+    @font-face { font-family: Inter; src: url("../../assets/fonts/Inter-Regular.ttf") format("truetype"); font-weight: 400; }
+    @font-face { font-family: Inter; src: url("../../assets/fonts/Inter-Bold.ttf") format("truetype"); font-weight: 700; }
+    @font-face { font-family: 'Libre Baskerville'; src: url("../../assets/fonts/LibreBaskerville-Regular.ttf") format("truetype"); font-weight: 400; }
+    @font-face { font-family: 'Libre Baskerville'; src: url("../../assets/fonts/LibreBaskerville-Bold.ttf") format("truetype"); font-weight: 700; }
+    @font-face { font-family: NotoSymbols; src: url("../../assets/fonts/NotoSansSymbols-Regular.ttf") format("truetype"); }
+    @font-face { font-family: NotoSymbols2; src: url("../../assets/fonts/NotoSansSymbols2-Regular.ttf") format("truetype"); }
+    {% if vm.header.system|lower == 'western' %}
+    .western-pdf-footer-rule { position:fixed; left:15mm; right:15mm; bottom:0; height:0; border-top:.7pt solid #C53030; pointer-events:none; z-index:100; }
+    @page {
+      size: A4;
+      margin: 16mm 15mm 18mm;
+      @bottom-left { content: "© {{ (r.western_cover.prepared_date or r.generated_at)[-4:] }} WhatHoroscope · Personal & Confidential"; color: #667584; font: 9pt Inter, sans-serif; padding-top: 4pt; }
+      @bottom-center { content: "Page " counter(page); color: #667584; font: 9pt Inter, sans-serif; padding-top: 4pt; }
+      @bottom-right { content: "Prepared {{ r.western_cover.prepared_date or r.generated_at }}"; color: #667584; font: 9pt Inter, sans-serif; padding-top: 4pt; }
+      @top-right { content: "CAREER PATHWAYS  /  PERSONALIZED REPORT"; color: #172A43; font: 8.8pt Inter, sans-serif; }
+    }
+    @page:first { @top-right { content: none; } @bottom-center { content: none; } }
+    {% else %}
+    @page {
+      size: A4;
+      margin: 16mm 15mm 18mm;
+      @bottom-left { content: "WhatHoroscope  |  Career Pathways"; color: #667584; font: 9pt Inter, sans-serif; }
+      @bottom-right { content: "Page " counter(page) " of " counter(pages); color: #667584; font: 9pt Inter, sans-serif; }
+      @top-right { content: "CAREER PATHWAYS  /  PERSONALIZED REPORT"; color: #172A43; font: 8.8pt Inter, sans-serif; }
+    }
+    @page:first { @top-right { content: none; } }
+    {% endif %}
+    :root { --navy:#172A43; --red:#C53030; --paper:#F8F7F4; --ink:#263443; --muted:#667584; --line:#D8DDE0; --pale:#EAF0F4; }
+    * { box-sizing:border-box; }
+    html, body { color:var(--ink); font-family:Inter,Arial,sans-serif; font-size:10.5pt; line-height:1.38; }
+    body { margin:0; }
+    h1,h2,h3,p { margin-top:0; }
+    h1,h2,.cover-title,.cover-name { font-family:'Libre Baskerville',Georgia,serif; color:var(--navy); }
+    h1 { font-size:21pt; line-height:1.16; margin-bottom:6pt; bookmark-level:1; }
+    h2 { font-size:13pt; line-height:1.22; margin-bottom:5pt; bookmark-level:2; }
+    h3 { color:var(--red); font-size:10.5pt; line-height:1.25; margin-bottom:4pt; }
+    p { margin-bottom:5pt; }
+    ul,ol { margin:3pt 0 0; padding-left:17pt; }
+    li { margin-bottom:3pt; }
+    /* Pagination audit: breaks follow the cover and top-level report sections.
+       No odd/recto breaks, nested section breaks, or fixed-height covers. Executive
+       insight cards stay together so evidence and interpretation are not split. */
+    .report-page { break-before:page; page-break-before:always; break-after:page; page-break-after:always; widows:2; orphans:2; }
+    body > .report-page:last-child { break-after:auto; page-break-after:auto; }
+    .report-page.planning-horizon-page { break-after:auto; page-break-after:auto; }
+    .report-page.action-plan-page { break-before:auto; page-break-before:auto; }
+    .page-top { border-bottom:0; margin-bottom:9pt; padding-bottom:2pt; break-inside:avoid; page-break-inside:avoid; break-after:avoid; page-break-after:avoid; }
+    .eyebrow,.label { color:var(--navy); font-size:9pt; font-weight:700; letter-spacing:.45pt; text-transform:uppercase; }
+    .eyebrow { letter-spacing:.9pt; string-set:report-section content(); }
+    .deck { color:var(--muted); font-size:10pt; margin-bottom:0; }
+    .muted,.small { color:var(--muted); }
+    .small { font-size:10pt; line-height:1.32; }
+    .cover { border-top:3mm solid var(--red); background:var(--paper); padding:8mm; break-after:page; page-break-after:always; }
+    .western-cover { background:#fff; padding:5mm 6mm; }
+    .western-cover .brand-logo { margin-bottom:3mm; }
+    .western-cover .cover-title { margin:1mm 0 2mm; }
+    .western-cover .cover-subtitle { margin-bottom:4pt; }
+    .western-sections { border-collapse:separate; border-spacing:6pt 0; display:table; table-layout:fixed; margin:2pt 0 0; width:100%; }
+    .western-section-row { display:table-row; }
+    .western-section { border-bottom:1px solid var(--line); display:table-cell; padding:4pt 4pt 5pt; vertical-align:top; width:50%; }
+    .western-section strong { color:var(--navy); display:block; font-size:10pt; margin-bottom:1pt; }
+    .western-section p { color:var(--muted); font-size:9.5pt; line-height:1.24; margin:0; }
+    .western-cover .callout { margin:4pt 0; padding:6pt 8pt; }
+    .western-cover .cover-block { border:0; margin-top:2mm; padding-top:0; }
+    .cover p { margin-bottom:3pt; }
+    .brand-logo { display:block; height:auto; margin-bottom:6mm; max-width:43mm; }
+    .cover-title { font-size:32pt; line-height:1.02; margin:3mm 0 2mm; }
+    .cover-subtitle { color:var(--muted); font-size:12pt; max-width:130mm; }
+    .cover-name { font-size:22pt; font-weight:700; margin:2mm 0; }
+    .cover-grid,.grid-2,.grid-3 { border-collapse:separate; display:table; table-layout:fixed; width:100%; }
+    .cover-grid,.grid-2 { border-spacing:6pt 0; }
+    .grid-3 { border-spacing:5pt 0; }
+    .cover-grid > *, .grid-2 > *, .grid-3 > * { display:table-cell; vertical-align:top; }
+    .grid-2 > * { width:50%; }
+    .grid-3 > * { width:33.333%; }
+    .cover-block { border-top:1px solid var(--line); margin-top:5mm; padding-top:3mm; }
+    .callout,.card { border:1px solid var(--line); padding:8pt 9pt; }
+    .callout { background:var(--pale); border-left:3px solid var(--red); margin:6pt 0; }
+    .card { background:#FBFAF7; }
+    .card h2 { font-size:12pt; }
+    .summary-title { color:var(--navy); font-family:'Libre Baskerville',Georgia,serif; font-size:15pt; line-height:1.2; margin:3pt 0 5pt; }
+    .executive-summary-card { background:var(--pale); border:1px solid var(--line); border-left:3px solid var(--red); margin:2pt 0 10pt; padding:9pt 11pt; break-inside:avoid; page-break-inside:avoid; }
+    .executive-summary-card .story-paragraph { font-size:10.2pt; line-height:1.36; margin:4pt 0 0; }
+    .insight-card { border-top:2px solid var(--red); }
+    .insight-card p { font-size:10pt; line-height:1.3; margin-bottom:4pt; }
+    .svg-visual { display:block; height:auto; margin:3pt auto; max-width:100%; width:100%; }
+    .wheel { display:block; height:auto; margin:0 auto 4pt; width:81mm; }
+    .astro-glyph { display:inline-block; font-size:13pt; line-height:1; vertical-align:-1pt; }
+    .astro-glyph.planet { color:var(--navy); }
+    .astro-glyph.point { color:var(--red); }
+    .signature-svg { max-height:69mm; }
+    .executive-ambition { background:var(--paper); border-left:3px solid var(--red); margin:0 0 6pt; padding:7pt 9pt; }
+    .executive-ambition .summary-title { font-size:14pt; margin:2pt 0 3pt; }
+    .executive-verdict-grid { border-collapse:separate; border-spacing:5pt 0; display:table; margin:4pt 0 5pt; table-layout:fixed; width:100%; }
+    .executive-verdict-card { background:var(--pale); border:1px solid var(--line); display:table-cell; padding:6pt 8pt; vertical-align:top; width:50%; break-inside:avoid; page-break-inside:avoid; }
+    .alignment-result { margin:4pt 0 2pt; break-inside:avoid; page-break-inside:avoid; }
+    .alignment-result > strong { color:var(--navy); display:block; font-size:10.5pt; margin:3pt 0 1pt; }
+    .alignment-result p,.executive-answer p { font-size:10pt; line-height:1.28; margin:3pt 0; }
+    .alignment-status { border-radius:9pt; display:inline-block; font-size:9pt; font-weight:700; margin:0 4pt 1pt 0; padding:2pt 6pt; }
+    .status-strong { background:#E6F1EB; color:#20573A; }
+    .status-moderate { background:#E8EEF4; color:#233F5C; }
+    .status-mixed { background:#F7EBDD; color:#7A4317; }
+    .status-limited { background:#F4E7E7; color:#8D2727; }
+    .status-insufficient { background:#ECEDEF; color:#46515D; }
+    .indicator-summary { color:var(--muted); font-size:9pt; line-height:1.22; }
+    .executive-answer { border:1px solid var(--line); border-left:3px solid var(--red); margin:5pt 0; padding:6pt 8pt; break-inside:avoid; page-break-inside:avoid; }
+    .executive-section-heading { align-items:baseline; display:flex; justify-content:space-between; margin:4pt 0 2pt; }
+    .executive-section-heading h2 { margin-bottom:2pt; }
+    .executive-factor { background:#FBFAF7; border:1px solid var(--line); display:table; margin:3pt 0; padding:5pt 7pt; table-layout:fixed; width:100%; break-inside:avoid; page-break-inside:avoid; }
+    .executive-factor-meta,.executive-factor-copy { display:table-cell; vertical-align:top; }
+    .executive-factor-meta { padding-right:8pt; width:41mm; }
+    .executive-factor h3 { color:var(--navy); font-size:10.5pt; margin:2pt 0 4pt; }
+    .executive-factor-copy p { font-size:10pt; line-height:1.26; margin:1pt 0 4pt; }
+    .factor-polarity { font-size:9pt; font-weight:700; letter-spacing:.2pt; text-transform:uppercase; }
+    .factor-polarity.support { color:#20573A; }
+    .factor-polarity.tension { color:var(--red); }
+    .evidence-chips { display:flex; flex-wrap:wrap; gap:3pt; margin:2pt 0; }
+    .evidence-chip { background:#EAF0F4; border-radius:7pt; color:var(--navy); display:inline-block; font-size:9pt; line-height:1.2; padding:2pt 5pt; }
+    .factor-reference { color:var(--muted); font-size:9pt; line-height:1.2; margin-top:3pt; overflow-wrap:anywhere; }
+    .executive-limits { border-collapse:separate; border-spacing:6pt 0; display:table; table-layout:fixed; margin:4pt 0; width:100%; }
+    .executive-limits > div { background:var(--paper); border:1px solid var(--line); display:table-cell; padding:5pt 7pt; vertical-align:top; width:50%; break-inside:avoid; page-break-inside:avoid; }
+    .executive-limits p { font-size:9.5pt; line-height:1.22; margin:2pt 0 0; }
+    .executive-conclusion { background:#EAF0F4; border-left:3px solid var(--red); margin:4pt 0; padding:6pt 8pt; break-inside:avoid; page-break-inside:avoid; }
+    .executive-conclusion p { font-size:10pt; line-height:1.25; margin:2pt 0 0; }
+    .executive-timing-panel { background:#FBFAF7; border:1px solid var(--line); border-left:3px solid var(--red); margin:5pt 0; padding:7pt 9pt; }
+    .timing-periods { border-top:1px solid var(--line); margin-top:4pt; }
+    .timing-period { border-bottom:1px solid var(--line); display:table; padding:4pt 0; width:100%; break-inside:avoid; page-break-inside:avoid; }
+    .timing-period strong,.timing-period span,.timing-period small { display:table-cell; padding-right:6pt; vertical-align:top; }
+    .timing-period strong { color:var(--navy); width:30mm; }
+    .timing-period span { color:var(--red); white-space:nowrap; width:42mm; }
+    .timing-period small { color:var(--muted); font-size:9pt; }
+    .executive-method-note { background:var(--paper); border:1px solid var(--line); font-size:9.5pt; line-height:1.25; margin-top:7pt; padding:6pt 8pt; }
+    .executive-page .page-note { font-size:9.5pt; line-height:1.2; margin-top:4pt; }
+    .executive-goal { background:var(--paper); border-left:3px solid var(--red); margin:0 0 7pt; padding:7pt 9pt; break-inside:avoid; page-break-inside:avoid; }
+    .executive-goal .goal-text { color:var(--navy); font-family:'Libre Baskerville',Georgia,serif; font-size:14pt; line-height:1.2; margin:2pt 0 3pt; }
+    .executive-position-block { background:#FBFAF7; border:1px solid var(--line); margin:4pt 0 8pt; padding:6pt; break-inside:avoid; page-break-inside:avoid; }
+    .executive-position-layout { display:block; width:100%; }
+    .executive-position-table-wrap { width:100%; }
+    .executive-position-table { border-collapse:separate; border-spacing:3pt; table-layout:fixed; width:100%; }
+    .executive-position-table td { background:#fff; border:1px solid var(--line); padding:3pt 5pt; vertical-align:top; width:33.333%; }
+    .executive-position-name { color:var(--navy); font-size:9.5pt; font-weight:700; white-space:nowrap; }
+    .executive-position-meta { color:var(--muted); font-size:9.1pt; line-height:1.2; margin-top:2pt; }
+    .executive-position-wheel svg { display:block; height:auto; margin:0 auto; max-width:44mm; width:100%; }
+    .executive-alignment { background:var(--pale); border:1px solid var(--line); margin:5pt 0 7pt; padding:6pt 8pt; break-inside:avoid; page-break-inside:avoid; }
+    .executive-alignment .alignment-status { margin:3pt 4pt 2pt 0; }
+    .executive-alignment p { font-size:10pt; line-height:1.25; margin:3pt 0 0; }
+    .executive-factor-group { margin:5pt 0 7pt; }
+    .executive-factor-group > h2 { margin:3pt 0 4pt; }
+    .executive-factor-card { background:#FBFAF7; border:1px solid var(--line); display:table; margin:3pt 0; padding:5pt 7pt; table-layout:fixed; width:100%; break-inside:avoid; page-break-inside:avoid; }
+    .executive-factor-card .factor-tag { color:#20573A; display:block; font-size:8.8pt; font-weight:700; margin-bottom:2pt; text-transform:uppercase; }
+    .executive-factor-card.obstruction .factor-tag { color:var(--red); }
+    .executive-factor-card .factor-title { color:var(--navy); font-size:10pt; font-weight:700; margin-bottom:3pt; }
+    .executive-factor-card p { font-size:9.7pt; line-height:1.24; margin:2pt 0; }
+    .executive-factor-card .factor-evidence,.executive-factor-card .factor-scope { color:var(--muted); font-size:9.1pt; line-height:1.2; }
+    .executive-factor-summary { border-collapse:separate; border-spacing:5pt 0; display:table; table-layout:fixed; margin:6pt 0; width:100%; }
+    .executive-factor-summary > div { background:var(--pale); border:1px solid var(--line); display:table-cell; padding:6pt 7pt; vertical-align:top; width:50%; break-inside:avoid; page-break-inside:avoid; }
+    .executive-factor-summary p { font-size:9.6pt; line-height:1.24; margin:3pt 0 0; }
+    .executive-integrated-summary { background:var(--paper); border-left:3px solid var(--red); margin:5pt 0; padding:6pt 8pt; break-inside:avoid; page-break-inside:avoid; }
+    .executive-integrated-summary p { font-size:10pt; line-height:1.25; margin:3pt 0 0; }
+    .executive-continuation-page .executive-factors { margin-bottom:8pt; }
+    .executive-continuation-page .executive-factor { margin:4pt 0; }
+    .executive-continuation-page .page-top { margin-bottom:6pt; padding-bottom:4pt; }
+    .executive-continuation-page h2 { margin:4pt 0 3pt; }
+    .executive-continuation-page .callout { margin:4pt 0; padding:5pt 7pt; }
+    .executive-continuation-page .executive-role-grid,.executive-continuation-page .pathway-grid,.executive-continuation-page .growth-grid { margin:3pt 0; }
+    .executive-continuation-page .executive-timing-panel { margin:4pt 0; padding:5pt 7pt; }
+    .executive-continuation-page .executive-conclusion { margin:3pt 0; padding:5pt 7pt; }
+    .executive-continuation-page .page-note { margin-top:3pt; padding-top:3pt; }
+    .executive-role-grid,.pathway-grid,.growth-grid { border-collapse:separate; border-spacing:6pt 0; display:table; table-layout:fixed; margin:5pt 0; width:100%; }
+    .executive-role-grid > div,.pathway-grid > div,.growth-grid > div { background:#FBFAF7; border:1px solid var(--line); display:table-cell; padding:7pt 8pt; vertical-align:top; width:50%; }
+    .executive-role-grid ul,.pathway-grid ul { font-size:9.5pt; line-height:1.25; margin:3pt 0 0; padding-left:14pt; }
+    .executive-role-grid p,.pathway-grid p,.growth-grid p { font-size:9.5pt; line-height:1.25; margin:3pt 0 0; }
+    .role-tag,.theme-tag { background:#EAF0F4; border-radius:7pt; color:var(--navy); display:inline-block; font-size:9pt; line-height:1.2; margin:2pt 2pt 1pt 0; padding:3pt 5pt; }
+    .pathway-grid { margin-top:4pt; }
+    .pathway-card-title { color:var(--navy); font-family:'Libre Baskerville',Georgia,serif; font-size:12pt; margin:4pt 0; }
+    .growth-grid > div { padding:6pt 8pt; }
+    .growth-grid .alignment-status { margin-top:3pt; }
+    .timing-period { border-bottom:1px solid var(--line); display:block; padding:6pt 0; width:100%; break-inside:avoid; page-break-inside:avoid; }
+    .timing-period-heading { border-collapse:collapse; display:table; margin-bottom:2pt; table-layout:fixed; width:100%; }
+    .timing-period-heading strong,.timing-period-heading span { display:table-cell; vertical-align:top; }
+    .timing-period-heading strong { color:var(--navy); font-size:10.5pt; padding-right:5pt; }
+    .timing-period-heading span { color:var(--red); font-size:9.5pt; text-align:right; width:44mm; }
+    .timing-period p { font-size:9.5pt; line-height:1.25; margin:2pt 0; }
+    .timing-exact { color:var(--muted); font-size:9pt; line-height:1.2; margin-top:3pt; }
+    .career-timing-record { background:#FBFAF7; border:1px solid var(--line); margin:4pt 0; padding:6pt 8pt; break-inside:avoid; page-break-inside:avoid; }
+    .career-timing-heading { align-items:baseline; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; margin-bottom:3pt; padding-bottom:3pt; }
+    .career-timing-heading strong { color:var(--navy); font-size:10pt; }
+    .career-timing-heading span { color:var(--red); font-size:9.3pt; text-align:right; }
+    .career-timing-record p { font-size:9.7pt; line-height:1.23; margin:2pt 0; }
+    .career-event-timing { background:#FBFAF7; border:1px solid var(--line); border-left:2px solid var(--red); margin:4pt 0; padding:5pt 7pt; break-inside:avoid; page-break-inside:avoid; }
+    .career-event-timing h3 { color:var(--navy); font-size:10pt; margin:0 0 2pt; }
+    .career-event-timing p { font-size:9.3pt; line-height:1.2; margin:2pt 0; }
+    .career-event-timing .small { color:var(--muted); font-size:8.8pt; }
+    .convergence-note { background:#EAF0F4; border-left:2px solid var(--navy); margin:4pt 0; padding:4pt 6pt; }
+    .convergence-note p { font-size:9.2pt; line-height:1.2; margin:2pt 0; }
+    .aptitude-page h2 { margin:5pt 0 3pt; }
+    .aptitude-intro { background:var(--pale); border-left:3px solid var(--red); margin:4pt 0 6pt; padding:6pt 8pt; }
+    .aptitude-intro p { font-size:9.5pt; line-height:1.22; margin:2pt 0; }
+    .aptitude-assessment { background:#FBFAF7; border:1px solid var(--line); margin:4pt 0; padding:5pt 7pt; break-inside:avoid; page-break-inside:avoid; }
+    .aptitude-assessment h3 { color:var(--navy); font-size:10pt; margin:2pt 0; }
+    .aptitude-assessment p { font-size:9.3pt; line-height:1.2; margin:2pt 0; }
+    .aptitude-meta { color:var(--muted); font-size:8.8pt !important; line-height:1.16 !important; }
+    .aptitude-evidence { border-top:1px dotted var(--line); margin-top:3pt !important; padding-top:3pt; }
+    .aptitude-comparison-table { border-collapse:collapse; font-size:9.2pt; line-height:1.17; margin:3pt 0; table-layout:fixed; width:100%; }
+    .aptitude-comparison-table th,.aptitude-comparison-table td { border:1px solid var(--line); padding:4pt 5pt; text-align:left; vertical-align:top; }
+    .aptitude-comparison-table th { background:var(--pale); color:var(--navy); font-size:8.8pt; }
+    .aptitude-columns { border-collapse:separate; border-spacing:5pt 0; display:table; table-layout:fixed; width:100%; }
+    .aptitude-columns > div { display:table-cell; vertical-align:top; width:50%; }
+    .aptitude-rule-note { color:var(--muted); font-size:8.5pt !important; overflow-wrap:anywhere; }
+    .timing-focus-label { color:var(--red); font-size:8.8pt; font-weight:700; letter-spacing:.02em; margin:4pt 0 2pt; text-transform:uppercase; }
+    .context-clarification { background:#fbf2ef; border-left:2px solid var(--red); color:var(--navy); font-size:9pt; line-height:1.2; margin:4pt 0; padding:4pt 6pt; }
+    .context-clarification span { color:var(--muted); }
+    .timing-limit { color:var(--muted); font-size:9pt !important; line-height:1.2 !important; }
+    .career-astrology-page .executive-timing-panel p { font-size:10pt; line-height:1.26; margin:3pt 0 0; }
+    .career-astrology-page > h2 { margin-top:5pt; }
+    .distribution-svg { max-height:none; }
+    .distribution-svg svg { display:block; height:auto; width:100%; }
+    .aspect-svg { max-height:67mm; }
+    .ladder-svg { max-height:64mm; }
+    .roadmap-svg { max-height:64mm; }
+    .caption { color:var(--muted); font-size:9.5pt; margin-top:3pt; }
+    .matrix { border-collapse:collapse; font-size:10pt; table-layout:fixed; width:100%; }
+    .matrix th,.matrix td { border:1px solid var(--line); padding:7pt 6pt; text-align:left; vertical-align:top; }
+    .matrix th { background:var(--pale); color:var(--navy); font-size:9pt; }
+    .matrix .criterion { color:var(--navy); font-weight:700; width:18%; }
+    .selected-path { border:2px solid var(--red) !important; }
+    .selected-badge { color:var(--red); font-size:9pt; font-weight:700; }
+    .aspect-detail { border-bottom:1px solid var(--line); display:table; padding:4pt 0; width:100%; }
+    .aspect-name,.aspect-copy { display:table-cell; vertical-align:top; }
+    .aspect-name { color:var(--navy); font-size:10pt; font-weight:700; padding-right:8pt; width:31%; }
+    .aspect-copy { font-size:10pt; }
+    .module-label { color:var(--red); font-size:9pt; font-weight:700; letter-spacing:.4pt; text-transform:uppercase; }
+    .career-cards { border-collapse:separate; border-spacing:6pt; display:table; table-layout:fixed; width:100%; }
+    .career-cards .card { display:table-cell; vertical-align:top; width:50%; }
+    .quarter-details { display:table; table-layout:fixed; width:100%; }
+    .quarter-details .quarter { border-left:2px solid var(--red); display:table-cell; padding:3pt 7pt; vertical-align:top; width:25%; }
+    .quarter-details h3 { margin:2pt 0; }
+    .plan-stage { border-top:3px solid var(--red); }
+    .plan-stage:nth-child(2) { border-top-color:var(--navy); }
+    .plan-stage:nth-child(3) { border-top-color:var(--muted); }
+    .planet-table,.aspect-table { border-collapse:collapse; font-size:10pt; margin-top:3pt; table-layout:fixed; width:100%; }
+    .planet-table th,.planet-table td,.aspect-table th,.aspect-table td { border-bottom:1px solid var(--line); padding:3.5pt 4pt; text-align:left; vertical-align:top; }
+    .varga-table { border-collapse:collapse; font-size:9.2pt; line-height:1.2; margin:4pt 0; table-layout:fixed; width:100%; }
+    .varga-table th,.varga-table td { border:1px solid var(--line); overflow-wrap:anywhere; padding:3pt 4pt; text-align:left; vertical-align:top; }
+    .varga-table th { background:var(--pale); color:var(--navy); font-size:9pt; }
+    .varga-table th:first-child,.varga-table td:first-child { width:17%; }
+    .varga-table th:not(:first-child),.varga-table td:not(:first-child) { width:27.66%; }
+    .varga-summary { border-collapse:separate; border-spacing:4pt 0; display:table; table-layout:fixed; margin:4pt 0; width:100%; }
+    .varga-summary > div { background:var(--paper); border:1px solid var(--line); display:table-cell; padding:5pt 6pt; vertical-align:top; width:33.33%; }
+    .varga-summary strong { color:var(--navy); font-size:9.5pt; }
+    .varga-summary p { font-size:9pt; line-height:1.2; margin:3pt 0 0; }
+    .divisional-context-card { background:#FBFAF7; border:1px solid var(--line); border-left:3px solid var(--red); margin:5pt 0; padding:6pt 8pt; break-inside:avoid; page-break-inside:avoid; }
+    .divisional-context-card > strong { color:var(--navy); display:block; font-size:10pt; margin:2pt 0; }
+    .divisional-context-card p { font-size:9.7pt; line-height:1.24; margin:3pt 0; }
+    .divisional-identity-grid { border-spacing:5pt 0; margin:0 0 5pt; }
+    .divisional-identity-grid > div { width:50%; }
+    .divisional-identity-grid .callout,.divisional-identity-grid .divisional-context-card { height:100%; margin:0; }
+    .condition-table { border-collapse:collapse; font-size:9pt; line-height:1.2; margin:4pt 0; table-layout:fixed; width:100%; }
+    .condition-table th,.condition-table td { border:1px solid var(--line); padding:3pt 3.5pt; text-align:left; vertical-align:top; overflow-wrap:anywhere; }
+    .condition-table th { background:var(--pale); color:var(--navy); font-size:8.6pt; }
+    .condition-table th:nth-child(1),.condition-table td:nth-child(1) { width:15%; }
+    .condition-table th:nth-child(2),.condition-table td:nth-child(2) { width:19%; }
+    .condition-table th:nth-child(3),.condition-table td:nth-child(3) { width:19%; }
+    .condition-table th:nth-child(4),.condition-table td:nth-child(4) { width:18%; }
+    .condition-table th:nth-child(5),.condition-table td:nth-child(5) { width:29%; }
+    .yoga-table { border-collapse:collapse; font-size:8.9pt; line-height:1.18; margin:4pt 0; table-layout:fixed; width:100%; }
+    .yoga-table th,.yoga-table td { border:1px solid var(--line); overflow-wrap:anywhere; padding:3pt 3.5pt; text-align:left; vertical-align:top; }
+    .yoga-table th { background:var(--pale); color:var(--navy); font-size:8.7pt; }
+    .yoga-table a { color:var(--navy); text-decoration:underline; }
+    .condition-context { border-top:1px dotted var(--line); color:var(--muted); font-size:9pt !important; line-height:1.2 !important; margin:3pt 0 0 !important; padding-top:3pt; }
+    .condition-note { background:#FBFAF7; border-left:2px solid var(--muted); color:var(--muted); font-size:9pt; line-height:1.2; margin:3pt 0; padding:3pt 5pt; }
+    .planet-table th,.aspect-table th { background:var(--paper); color:var(--navy); font-size:9pt; }
+    .planet-table tr:nth-child(even) td,.aspect-table tr:nth-child(even) td { background:#FBFAF7; }
+    .appendix-cards { margin-bottom:6pt; }
+    .page-note { border-top:1px solid var(--line); color:var(--muted); font-size:9.5pt; margin-top:7pt; padding-top:5pt; }
+    .professional-identity-page { font-size:9.4pt; line-height:1.17; }
+    .professional-identity-page .story-paragraph { font-size:9.4pt; line-height:1.17; margin:0 0 4pt; }
+    .professional-identity-page .inference-card { margin-bottom:6pt; padding:7pt 9pt; }
+    .professional-identity-page p { font-size:9.4pt; line-height:1.17; margin-bottom:2pt; }
+    .aptitude-page { font-size:9.7pt; line-height:1.22; }
+    .aptitude-page p { font-size:9.7pt; line-height:1.22; margin:3pt 0 4pt; }
+    .aptitude-page li { font-size:9.7pt; line-height:1.2; margin:2pt 0; }
+    .challenge-card { padding:6pt 8pt; }
+    .challenge-card p { font-size:10pt; line-height:1.3; margin:2pt 0 0; }
+    .challenge-card h3 { margin:4pt 0 1pt; }
+    .remedy-list { border-top:1px solid var(--line); margin-top:7pt; padding-top:5pt; }
+    .remedy-list p { font-size:10pt; line-height:1.3; margin:3pt 0; }
+  </style>
+</head>
+{% macro executive_roadmap(r) -%}
+    <div class="executive-step">
+      <div class="label">Practical milestones - user-selected timeframe</div>
+      <h2>{{ r.visuals.roadmap_title or 'Practical next steps' }}</h2>
+      {% if r.visuals.roadmap %}<div class="executive-roadmap">
+        {% for item in r.visuals.roadmap %}<div class="executive-phase"><div class="executive-range">{{ item.range }}</div><div class="executive-phase-detail"><h3>{{ item.llm_title or item.title }}</h3><p>{{ item.llm_action or item.action }}</p></div></div>{% endfor %}
+      </div><p class="small">Practical review milestones follow your selected horizon; they are not astrology-calculated event dates.</p>
+      {% else %}<p class="small">No planning horizon was supplied, so practical steps remain undated.</p>{% endif %}
+    </div>
+{%- endmacro %}
+{% macro executive_tail(reading, timing) -%}
+    <div class="executive-conclusion"><div class="label">Integrated conclusion</div><p>{{ reading.conclusion if reading.llm_narrative_generated else (reading.conclusion or reading.methodology_limit) }}</p></div>
+    <p class="page-note">This is a traditional astrology reading. It does not measure ability or predict a career result. Few matching signs do not mean you cannot pursue this path. Timing appears only when a relevant astrology contact was calculated. Method: {{ reading.tradition_label or 'Selected astrology method' }} · {{ reading.chart_method.astrological_system|capitalize or 'Chart system unavailable' }} / {{ reading.chart_method.zodiac|capitalize or 'Zodiac unavailable' }} · {{ (reading.chart_method.house_system or 'House system unavailable')|replace('_', ' ')|title }} houses.</p>
+{%- endmacro %}
+<body>
+  {% if vm.header.system|lower == 'western' %}
+  <div class="western-pdf-footer-rule" aria-hidden="true"></div>
+  {% set cover = r.western_cover or {} %}
+  <section class="cover western-cover">
+    <img class="brand-logo" src="../../assets/whathoroscope-logo.png" alt="WhatHoroscope">
+    <div class="eyebrow">Personalized Western astrology report</div>
+    <div class="cover-title">Career<br>Pathways</div>
+    <p class="cover-subtitle">An in-depth Western astrology analysis of your professional strengths, advancement opportunities and career timing.</p>
+    <div class="cover-block">
+      <div class="label">Prepared exclusively for</div>
+      <div class="cover-name">{{ r.display_name or vm.header.name or 'Career report reader' }}</div>
+      <p>{{ cover.birth_date or r.birth_date_display or r.birth_details.date or 'Birth date not provided' }} · {{ cover.birth_time or r.birth_time_display or 'Birth time not supplied' }}</p>
+      <p>{{ cover.place_label or r.birth_details.place_label or 'Birthplace not provided' }}</p>
+      <p>{{ cover.chart_style or (vm.header.system|capitalize ~ ' Astrology · ' ~ vm.header.zodiac|capitalize ~ ' Zodiac') }}</p>
+      <p>Forecast: {{ cover.forecast_period or monthly_horizon_title }}</p>
+      {% if cover.focus %}<p><strong>Career focus: {{ cover.focus }}.</strong></p>{% endif %}
+    </div>
+    <div class="callout">
+      <div class="label">How to read your report</div>
+      <p>Discover what your birth chart suggests about your professional strengths, career opportunities and potential challenges. Use these insights alongside your experience and real-world circumstances to make informed career decisions.</p>
+      <p class="small">Astrological interpretations are symbolic and do not guarantee career outcomes.</p>
+    </div>
+    <div class="cover-block">
+      <div class="label">Inside your report</div>
+      <p class="small">Career direction and timing &middot; Birth chart and planetary links &middot; Career fields and work style &middot; Career paths and work conditions &middot; Monthly forecast and planning horizon &middot; Detailed synthesis and methods</p>
+      <div class="western-sections">
+        <div class="western-section-row">
+          <div class="western-section"><strong>Career direction at a glance</strong><p>The stated direction, chart themes and timing windows for the selected horizon.</p></div>
+          <div class="western-section"><strong>Birth chart and planetary links</strong><p>Calculated placements, house assignments and natal aspects.</p></div>
+        </div>
+        <div class="western-section-row">
+          <div class="western-section"><strong>Career aptitude and work style</strong><p>Exploratory fields and the chart themes behind working style.</p></div>
+          <div class="western-section"><strong>Career paths and work conditions</strong><p>Responsibilities, work environment, earnings and professional relationships.</p></div>
+        </div>
+        <div class="western-section-row">
+          <div class="western-section"><strong>Monthly forecast and planning horizon</strong><p>Dated contacts, monthly context and practical review points.</p></div>
+          <div class="western-section"><strong>Detailed synthesis and methods</strong><p>How the chart evidence fits together and how calculations are made.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  {% else %}
+  <section class="cover">
+    <img class="brand-logo" src="../../assets/whathoroscope-logo.png" alt="WhatHoroscope">
+    <div class="eyebrow">Personalized insight report</div>
+    <div class="cover-title">Career<br>Pathways</div>
+    <p class="cover-subtitle">A chart-grounded reading with a practical development framework.</p>
+    <div class="cover-block">
+      <div class="label">Prepared for</div>
+      <div class="cover-name">{{ r.display_name or vm.header.name or 'Career report reader' }}</div>
+      <p>{{ r.birth_date_display or r.birth_details.date or 'Birth date not provided' }}{% if r.birth_details.time_known and r.birth_time_display %} | {{ r.birth_time_display }}{% elif not r.birth_details.time_known %} | Birth time marked unknown{% endif %}{% if r.birth_details.timezone %} ({{ r.birth_details.timezone }}){% endif %}</p>
+      <p>{{ r.birth_details.place_label or 'Birthplace not provided' }}</p>
+    </div>
+    <div class="cover-grid cover-block">
+      <div><div class="label">Chart style</div><p>{{ vm.header.system|capitalize }} / {{ vm.header.zodiac|capitalize }}</p></div>
+      <div><div class="label">Prepared</div><p>{{ r.generated_at }}</p></div>
+    </div>
+    <div class="callout"><div class="label">How to use this report</div><p>{% if easy_english %}Read this as an astrology-based guide. Compare the themes with your experience, skills and real work options. The examples show ways to apply a theme; they do not describe your work history or promise an outcome.{% else %}Astrological themes are interpretive prompts, not validated career predictions. Practical frameworks use the reader's stated goal and observable role requirements. Check decisions against demonstrated skills, market evidence and personal circumstances.{% endif %}</p></div>
+    <div class="cover-block">
+      <div class="label">What's included</div>
+      <div class="grid-2">
+        {% if r.reader_content %}
+        {% if not r.is_vedic %}
+        <div><p>01 — Report overview</p><p>02 — Natal chart foundations and Planet Links</p><p>03 — Career Aptitude and Promising Professional Fields</p><p>04 — Professional Identity, Strengths and Working Style</p><p>05 — Planetary Relationships and System-Specific Analysis</p><p>06 — Career Paths, Leadership and Professional Growth</p></div>
+        <div><p>07 — Work Environment, Earnings, Relationships and Mobility</p><p>08 — Career Timing: Promotion, Job Change and Financial Growth</p><p>09 — Forecast and Monthly Event Breakdown</p><p>10 — Career Planning Horizon and Practical Implications</p><p>11 — Detailed Career Synthesis</p><p>12 — Methodology, Calculation Notes and Optional Practices</p></div>
+        {% else %}
+        <div><p>Your birth chart and career foundations</p><p>{% if r.is_vedic %}Fields where your chart shows promise{% else %}Career Aptitude and Promising Professional Fields{% endif %}</p><p>Planet links and {{ monthly_reading_label }}</p><p>{% if r.is_vedic %}D9, D10, nakshatras and yogas{% else %}Planet conditions and their combined effects{% endif %}</p></div>
+        <div><p>08 Career Timing: Promotion, Job Change and Financial Growth</p><p>09 Month Forecast and Monthly Event Breakdown</p><p>10 Career Planning Horizon and Practical Implications</p><p>11 Detailed Career Synthesis</p><p>12 Natal data and interpretation notes</p></div>
+        {% endif %}
+        {% elif r.career_story %}
+        <div><p>Your career direction and working style</p><p>How the planets and their links fit together</p><p>Pay, responsibilities and working relationships</p><p>Career choices explained in everyday language</p></div>
+        <div><p>{{ monthly_horizon_title }} with clear career labels</p><p>Examples to help you understand each theme</p><p>Your birth chart and exact planetary positions</p><p>Calculation methods and limits</p></div>
+        {% elif easy_english %}
+        <div><p>Your birth chart, D9 and D10</p><p>Planet meanings with work examples</p><p>Planet links, nakshatras and yogas</p><p>Pay, responsibilities and working relationships</p></div>
+        <div><p>{{ monthly_horizon_title }}, with clear labels</p><p>Your planning horizon and 90-day steps</p><p>Career choices and the main message</p><p>Calculation methods and limits</p></div>
+        {% else %}
+        <div><p>Professional identity, work style and vocational themes</p><p>Career themes and a practical progression framework</p><p>Earnings, financial security and professional networks</p><p>Career route comparison based on your stated goal</p></div>
+        <div><p>Job changes, partnerships and international opportunities</p><p>Significant natal aspects and exact supplied orbs</p><p>User-selected planning horizon and personalized 90-day exercises</p><p>Natal chart, planetary positions and methodology appendix</p></div>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if not r.is_vedic %}
+  <main id="report-content" aria-label="Career report">
+  <section class="report-page executive-summary opening-overview">
+    <header class="page-top">
+      <div class="eyebrow">01 — REPORT OVERVIEW</div>
+      <h1>Career direction at a glance</h1>
+      <p class="deck">A concise guide to your stated direction, the chart themes that support or qualify it, and timing for your selected horizon. The report explains the evidence and practical checks.</p>
+    </header>
+    <article class="executive-summary-card">
+      <div class="label">The main message</div>
+      <p class="story-paragraph">{{ r.executive_summary or 'A whole-report summary is not available.' }}</p>
+    </article>
+    <h2>Timing windows for planning</h2>
+    {% set summary_timing = r.executive_summary_timing_windows or {} %}
+    {% if summary_timing.horizon_months %}<p class="small">Selected planning horizon: {{ summary_timing.horizon_months }} months</p>{% endif %}
+    {% if summary_timing.windows %}
+    <table class="matrix"><thead><tr><th scope="col">Career area</th><th scope="col">Date range</th><th scope="col">How to use it</th></tr></thead><tbody>
+      {% for window in summary_timing.windows %}<tr><td>{{ window.topic }}</td><td>{{ window.date_range }}</td><td>{{ window.practical_focus }}</td></tr>{% endfor %}
+    </tbody></table>
+    <p class="small">{{ summary_timing.note or 'Use these periods for planning and review; they do not promise an event or outcome.' }}</p>
+    {% else %}<p>{{ summary_timing.note or 'No key calculated timing window is available for this horizon.' }}</p>{% endif %}
+  </section>
+  {% endif %}
+
+  {% set reading = r.executive_reading or {} %}
+  {% set career_yogas = reading.career_yoga_assessment or r.career_yoga_assessment or {} %}
+  {% set yoga_sections = career_yogas.get('section_rule_ids') or {} %}
+  {% set yoga_records = career_yogas.get('records') or [] %}
+  {% set executive_yogas = yoga_records|selectattr('rule_id', 'in', yoga_sections.get('executive', []))|list %}
+  {% set timing = reading.timing_assessment or {} %}
+  {% set status_labels = {'strong_symbolic_alignment':'Several traditional signs','moderate_symbolic_alignment':'Some traditional signs','mixed_indications':'Mixed signs','limited_conventional_support':'Few traditional signs','insufficient_data':'Not enough chart information'} %}
+  {% set status_classes = {'strong_symbolic_alignment':'strong','moderate_symbolic_alignment':'moderate','mixed_indications':'mixed','limited_conventional_support':'limited','insufficient_data':'insufficient'} %}
+  {% set factor_status_labels = {'matched':'Traditional match','partial':'Partial match','contrasting':'Possible challenge','non_prominent':'Not prominent'} %}
+  {% set reading = r.executive_reading or {} %}
+  {% set status_labels = {'strong_symbolic_alignment':'Strong symbolic alignment','moderate_symbolic_alignment':'Moderate symbolic alignment','mixed_indications':'Mixed indications','limited_conventional_support':'Limited traditional support','insufficient_data':'Not enough chart information'} %}
+  {% if r.career_story %}{% set status_labels = {'strong_symbolic_alignment':'Many matching chart themes','moderate_symbolic_alignment':'Some matching chart themes','mixed_indications':'Helpful and demanding themes','limited_conventional_support':'Few matching chart themes','insufficient_data':'Not enough reliable information'} %}{% endif %}
+  {% set status_classes = {'strong_symbolic_alignment':'strong','moderate_symbolic_alignment':'moderate','mixed_indications':'mixed','limited_conventional_support':'limited','insufficient_data':'insufficient'} %}
+  {% set support_factors = (reading.career_factors or [])|selectattr('group', 'equalto', 'support')|list %}
+  {% set obstruction_factors = (reading.career_factors or [])|selectattr('group', 'equalto', 'obstruction')|list %}
+  {% set less_prominent_factors = (reading.career_factors or [])|selectattr('group', 'equalto', 'less_prominent')|list %}
+  {% if r.is_vedic %}
+  <section class="report-page executive-page">
+    <header class="page-top">
+      <div class="eyebrow">01 / Executive career reading</div>
+      <h1>{% if r.career_story %}Your career overview{% else %}{{ r.display_name or vm.header.name or 'Your' }}'s career reading{% endif %}</h1>
+      <p class="deck">Your calculated planetary positions and career themes. {% if r.divisional_charts.status == 'calculated' %}D1 is the main career chart; D9 and D10 add clearly labeled context later in the report.{% else %}The selected natal chart is the basis for the career reading.{% endif %}</p>
+    </header>
+
+    {% if reading.career_goal_supplied %}
+    <div class="executive-goal">
+      <div class="label">Your career goal</div>
+      <div class="goal-text">{{ reading.career_goal }}</div>
+      <div class="small">
+        {% if reading.planning_horizon_label and reading.planning_horizon_label != 'Not supplied' %}<strong>Time period:</strong> {{ reading.planning_horizon_label }}{% endif %}
+        {% if reading.tradition_label %}{% if reading.planning_horizon_label and reading.planning_horizon_label != 'Not supplied' %} | {% endif %}{{ reading.tradition_label }}{% endif %}
+      </div>
+    </div>
+    {% endif %}
+
+    {% for warning in reading.career_context_warnings or [] %}
+    <div class="context-clarification"><strong>Career details need clarification:</strong> {{ warning.message }}{% for claim in warning.claims or [] %} <span>{{ claim.first }} / {{ claim.second }}</span>{% endfor %}</div>
+    {% endfor %}
+
+    <div class="executive-position-block">
+      <div class="label">Calculated planetary positions</div>
+      <p class="small">{{ reading.tradition_label or 'Selected astrology method' }}{% if reading.chart_method.house_system %} | {{ reading.chart_method.house_system|replace('_', ' ')|title }} houses{% endif %}</p>
+      {% if not reading.chart_method.house_data_available %}<p class="small">House placements are unavailable from this birth-time data, so the list shows signs and degrees only.</p>{% endif %}
+      <div class="executive-position-layout">
+        <div class="executive-position-table-wrap">
+          {% if r.planetary_positions %}
+          <table class="executive-position-table" role="presentation">
+            <tbody>
+              {% for row in r.planetary_positions|batch(3, none) %}
+              <tr>
+                {% for item in row %}
+                <td>{% if item %}
+                  <div class="executive-position-name">{% if item.glyph %}<span aria-hidden="true" class="astro-glyph {% if item.is_chart_point %}point{% else %}planet{% endif %}" style="font-family:{{ item.glyph_font }}">{{ item.glyph }}</span>{% endif %} {{ item.name }}{% if item.is_chart_point %} <span class="muted">(chart point)</span>{% endif %}</div>
+                  <div class="executive-position-meta">{{ item.sign }}{% if item.degree %} {{ item.degree }}{% endif %}{% if reading.chart_method.house_data_available %}{% if item.house %} | House {{ item.house }}{% else %} | House not available{% endif %}{% endif %}{% if item.retro %} | Retrograde{% endif %}</div>
+                {% endif %}</td>
+                {% endfor %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% else %}
+          <p class="small">Planetary positions are unavailable in the calculated chart data.</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="executive-factor-group">
+      <h2>How the natal chart relates to this career</h2>
+      {% if reading.career_goal_supplied and reading.profession_assessments %}
+      <div class="executive-alignment">
+        <div class="label">Traditional chart comparison</div>
+        <span class="alignment-status status-{{ status_classes.get(reading.alignment, 'insufficient') }}">{{ status_labels.get(reading.alignment, 'Not enough chart information') }}</span>
+        <strong>{% for assessment in reading.profession_assessments %}{{ assessment.title }}{% if not loop.last %}; {% endif %}{% endfor %}</strong>
+      </div>
+      {% elif not reading.career_goal_supplied %}
+      <p class="small">{% if r.career_story %}You have not named a specific career goal. This report therefore looks at general work themes.{% else %}No career goal was supplied. The factors below summarize the career-related signatures evaluated for this chart.{% endif %}</p>
+      {% endif %}
+
+      {% if support_factors %}
+      <section class="executive-factor-group">
+        <h2>Supporting chart factors</h2>
+        {% for item in support_factors %}
+        {% set factor_evidence = item.evidence or item.observed_evidence or [] %}
+        <article class="executive-factor-card support">
+          <div class="factor-tag">{{ 'Partially matched' if item.status == 'partial' else 'Matched' }} under the selected method</div>
+          <div class="factor-title">{{ item.title }}</div>
+          <p>{{ item.llm_interpretation or item.plain_interpretation or item.traditional_rationale }}</p>
+          {% if factor_evidence %}<p class="factor-evidence"><strong>Calculated chart:</strong> {% for evidence in factor_evidence %}{{ evidence.label }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+          {% if item.applies_to %}<p class="factor-scope"><strong>Relevant to:</strong> {% for target in item.applies_to %}{{ target.title }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+        </article>
+        {% endfor %}
+      </section>
+      {% endif %}
+
+      {% if obstruction_factors %}
+      <section class="executive-factor-group">
+        <h2>Possible chart tensions</h2>
+        {% for item in obstruction_factors %}
+        {% set factor_evidence = item.evidence or item.observed_evidence or [] %}
+        <article class="executive-factor-card obstruction">
+          <div class="factor-tag">{{ 'Partially matched tension' if item.status == 'partial' else 'Matched tension' }} under the selected method</div>
+          <div class="factor-title">{{ item.title }}</div>
+          <p>{{ item.llm_interpretation or item.plain_interpretation or item.traditional_rationale }}</p>
+          {% if factor_evidence %}<p class="factor-evidence"><strong>Calculated chart:</strong> {% for evidence in factor_evidence %}{{ evidence.label }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+          {% if item.applies_to %}<p class="factor-scope"><strong>Relevant to:</strong> {% for target in item.applies_to %}{{ target.title }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+        </article>
+        {% endfor %}
+      </section>
+      {% endif %}
+
+      {% if less_prominent_factors %}
+      <section class="executive-factor-group">
+        <h2>Less prominent signs in this method</h2>
+        <p class="small">These are not obstacles. The selected rules checked {{ less_prominent_factors|map(attribute='title')|join('; ') }}, but these signs were not prominent in this chart. Their absence does not rule out the career.</p>
+      </section>
+      {% endif %}
+
+      {% if not support_factors and not obstruction_factors and not less_prominent_factors %}
+      <div class="executive-alignment"><p>No supporting, challenging, or less prominent career factors could be assessed from the available calculated data.</p></div>
+      {% endif %}
+    </div>
+
+    <div class="executive-factor-summary">
+      <div>
+        <div class="label">What supports the career reading</div>
+        <p>{% if reading.llm_support_summary %}{{ reading.llm_support_summary }}{% elif support_factors %}The selected rules identify these supporting factors: {% for item in support_factors %}{{ item.title }}{% if not loop.last %}; {% endif %}{% endfor %}.{% else %}The selected rules did not identify a calculated supporting factor for this career reading.{% endif %}</p>
+      </div>
+      <div>
+        <div class="label">What may create tension</div>
+        <p>{% if reading.llm_obstacle_summary %}{{ reading.llm_obstacle_summary }}{% elif obstruction_factors %}The selected rules identify these possible symbolic tensions: {% for item in obstruction_factors %}{{ item.title }}{% if not loop.last %}; {% endif %}{% endfor %}. They do not rule out the career.{% else %}The selected rules did not identify a calculated tension factor for this career reading.{% endif %}</p>
+      </div>
+    </div>
+    {% if career_yogas.status and career_yogas.status != 'not_applicable' %}
+    <div class="executive-integrated-summary">
+      <div class="label">Selected Jyotisha combinations in D1</div>
+      <p>{{ (career_yogas.summary or {}).get('text') or 'Selected D1 combinations were checked under the method described in the appendix.' }}</p>
+      {% if executive_yogas %}<p class="small"><strong>Met or partly met:</strong> {% for item in executive_yogas[:3] %}{{ item.title }} — {{ item.status_label|lower }}{% if not loop.last %}; {% endif %}{% endfor %}{% if executive_yogas|length > 3 %}; further checks are listed in the appendix{% endif %}.</p>{% endif %}
+      <p class="small">These named combinations are separate from the profession-alignment result and do not predict career outcomes.</p>
+    </div>
+    {% endif %}
+
+  </section>
+  {% endif %}
+  {% if not r.is_vedic %}
+  <section class="report-page">
+    <header class="page-top"><div class="eyebrow">02 / Natal foundations</div><h1>{{ 'Your birth chart' if r.career_story else 'The chart behind the reading' }}</h1><p class="deck">{{ 'Use this chart to find the planets and houses discussed in your story.' if r.career_story else 'A visual reference for the calculated placements and their house distribution.' }}</p></header>
+    {% if r.chart_svg %}<div class="wheel">{{ r.chart_svg|safe }}</div>{% else %}<div class="callout">A natal wheel is unavailable for the supplied birth information.</div>{% endif %}
+    {% if not r.is_vedic %}</section><section class="report-page house-distribution-page"><header class="page-top"><div class="eyebrow">02 — HOUSE PLACEMENT DISTRIBUTION</div><h1>House placement distribution</h1><p class="deck">A visual count of calculated planetary placements by house.</p></header>{% else %}<h2>House placement distribution</h2>{% endif %}
+    {% if r.visuals.house_distribution_available and r.visuals.svgs.house_distribution_svg %}<div class="svg-visual distribution-svg">{{ r.visuals.svgs.house_distribution_svg|safe }}</div>{% else %}<div class="callout">House placements are omitted because reliable birth-time house data is unavailable.</div>{% endif %}
+    <p class="caption">{% if r.career_story %}The outer ring shows the 12 signs. Planet symbols are navy; nodes and Chiron are red. House icons are reading aids. Exact names and positions follow in the reference tables. Several planets in one house do not prove ability or guarantee a career result.{% else %}Outer ring: Aries through Pisces. Planet glyphs are navy; nodes and Chiron are red. House icons are explanatory cues, not astrological glyphs. Exact positions and names appear in the appendix. House concentration does not imply ability or career outcomes.{% endif %}</p>
+    {% set western_house_system = (r.calculation.house_system or 'placidus')|lower|replace('_', ' ')|replace('-', ' ') %}
+    <div class="callout"><strong>House convention:</strong> {% if r.career_story %}{% if western_house_system in ['whole sign', 'whole signs', 'wholesign'] %}With Whole Sign houses, the 10th house concerns career and responsibility. The Midheaven is a separate angle for public direction and can fall in a different house.{% else %}With {{ western_house_system|title }} houses, the 10th house concerns career and responsibility, and the Midheaven forms its cusp while marking public direction.{% endif %}{% else %}The 10th house is read from the selected house system. The Midheaven is a separate calculated angle and may fall in another whole-sign house.{% endif %}</div>
+    {% if career_yogas.status and career_yogas.status != 'not_applicable' %}<p class="page-note"><strong>D1 yoga method:</strong> Named Jyotisha combinations are checked from D1 Rashi signs and whole-sign houses. D9 and D10 are reported separately; they do not automatically confirm or strengthen a D1 combination.</p>{% endif %}
+    {% if r.astrological_condition_context.jyotisha_calculated %}<p class="page-note">Calculated Jyotisha planet-condition details are used as context across the astrology sections and listed in the methodology appendix. They do not independently change the career alignment result.</p>{% endif %}
+    {% set divisional = r.divisional_charts or {} %}
+    {% set vargas = divisional.charts or {} %}
+    {% if divisional.status == 'calculated' %}
+    <h2>Jyotisha career charts: D1, D9 and D10</h2>
+    <p class="small">D1 Rashi is your birth chart and gives the main career reading. D9 Navamsa adds a sign-condition check. D10 Dashamsa adds a career perspective. These charts add detail to D1; they do not replace its result. Their house placements are used only when the birth-time check permits them.</p>
+    <div class="varga-summary">
+      {% for chart_key, chart_title in [('d1', 'D1 · Rashi'), ('d9', 'D9 · Navamsa'), ('d10', 'D10 · Dashamsa')] %}
+        {% set chart_record = vargas.get(chart_key) or {} %}
+        <div><strong>{{ chart_title }}</strong>
+          <p><span class="muted">Ascendant:</span> {% if chart_record.ascendant.sign %}{{ chart_record.ascendant.sign }}{% else %}Not available{% endif %}</p>
+          <p><span class="muted">10th-house ruler:</span> {% if chart_record.tenth_lord %}{{ chart_record.tenth_lord.name }} in {{ chart_record.tenth_lord.sign }}{% if chart_record.tenth_lord.house %}, house {{ chart_record.tenth_lord.house }}{% endif %}{% else %}Not assessed{% endif %}</p>
+          <p class="muted">{% if chart_record.house_data_status == 'point_calculated_time_precision_unspecified' %}Calculated from the supplied time; its accuracy was not specified.{% else %}{{ chart_record.house_data_status|replace('_', ' ')|capitalize }}{% endif %}</p>
+        </div>
+      {% endfor %}
+    </div>
+    {% set sensitivity = r.birth_time_sensitivity or {} %}
+    <p class="page-note"><strong>Birth-time check:</strong> {{ sensitivity.reason or 'Birth-time sensitivity was not evaluated.' }}{% if sensitivity.uncertainty_minutes is not none %} Tested within ±{{ sensitivity.uncertainty_minutes }} minutes ({{ sensitivity.sample_count }} samples).{% endif %}</p>
+    {% elif (r.calculation.system or '')|lower == 'vedic' %}
+    <h2>Jyotisha career charts: D1, D9 and D10</h2>
+    <div class="callout"><strong>Divisional chart calculation unavailable:</strong> {{ divisional.reason or 'D1/D9/D10 chart data could not be prepared from the supplied inputs.' }}</div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if r.get('career_inferences') or r.get('career_story') %}
+  {% include 'career_inference_body.html.j2' %}
+  {% else %}
+  <section class="report-page professional-identity-page">
+    <header class="page-top"><div class="eyebrow">{{ '04 &#8212; PROFESSIONAL IDENTITY, STRENGTHS AND WORKING STYLE' if not r.is_vedic else '03 / Professional identity' }}</div><h1>{{ 'Professional Identity, Strengths and Working Style' if not r.is_vedic else 'How you tend to work' }}</h1><p class="deck">Traditional chart themes describe symbolic work-style questions.{% if r.divisional_charts.status == 'calculated' %} The Jyotisha D9 card below checks the condition of the D1 career ruler.{% endif %}</p></header>
+    {% set divisional_sections = (r.executive_reading or {}).get('divisional_section_context') or {} %}
+    {% set d9_context = divisional_sections.get('d9') or {} %}
+    {% if divisional_sections.applicable %}
+      {% set d9_factor = d9_context.get('factor') or {} %}
+      <div class="grid-2 divisional-identity-grid">
+        <div class="callout"><div class="label">Work style - astrological interpretation</div><p>{{ r.work_style }}</p></div>
+        <div class="divisional-context-card">
+          <div class="label">D9 Navamsa - D1 career-ruler condition</div>
+          {% if d9_factor and d9_factor.status != 'unavailable' %}
+            <strong>{{ d9_factor.title }}</strong>
+            <p>{{ d9_factor.llm_interpretation or d9_factor.interpretation }}</p>
+            {% for evidence in d9_factor.evidence or [] %}{% if evidence.label %}<p class="small"><strong>Calculated chart:</strong> {{ evidence.label }}</p>{% endif %}{% endfor %}
+          {% else %}
+            <p>{{ d9_context.reason or 'This D9 condition is unavailable because the D1 career ruler or its calculated D9 placement could not be confirmed.' }}</p>
+          {% endif %}
+          <p class="small">Supporting Jyotisha context; D1 remains the primary career assessment.</p>
+        </div>
+      </div>
+    {% else %}
+      <div class="callout"><div class="label">Work style - astrological interpretation</div><p>{{ r.work_style }}</p></div>
+    {% endif %}
+    {% if r.blind_spots %}<div class="card challenge-card"><div class="label">Potential challenge to test</div><h3>{{ r.blind_spots[0].theme }}</h3><p>{{ r.blind_spots[0].challenge }}</p></div>{% endif %}
+    <h2>Significant natal aspects</h2>
+    {% if r.visuals.svgs.aspect_network_svg %}<div class="svg-visual aspect-svg">{{ r.visuals.svgs.aspect_network_svg|safe }}</div>{% endif %}
+    <p class="caption">Aspect key: <span aria-hidden="true" style="font-family:NotoSymbols">&#x260C;</span> Conjunction 0° | <span aria-hidden="true" style="font-family:NotoSymbols">&#x26B9;</span> Sextile 60° | <span aria-hidden="true" style="font-family:NotoSymbols2">&#x25A1;</span> Square 90° | <span aria-hidden="true" style="font-family:NotoSymbols2">&#x25B3;</span> Trine 120° | <span aria-hidden="true" style="font-family:NotoSymbols">&#x260D;</span> Opposition 180°.</p>
+    {% for aspect in r.aspect_interpretations[:4] %}<div class="aspect-detail"><div class="aspect-name">{{ aspect.p1 }} {{ aspect.type|capitalize }} {{ aspect.p2 }}{% if aspect.orb_display %}<br>{{ aspect.orb_display }} orb{% endif %}</div><div class="aspect-copy">{{ aspect.interpretation }}{% for planet in aspect.planet_condition_context or [] %}{% if planet.condition_summary %}<p class="condition-context"><strong>{{ planet.planet }} condition context:</strong> {{ planet.condition_summary|truncate(115, True, '...') }}</p>{% endif %}{% endfor %}</div></div>{% else %}<p>No validated major natal aspects were supplied for interpretation.</p>{% endfor %}
+    <p class="page-note">Aspect meanings follow the selected astrological tradition. They do not establish behavior or events.</p>
+    {% set identity_yogas = yoga_records|selectattr('rule_id', 'in', yoga_sections.get('identity', []))|selectattr('status', 'in', ['formed', 'partial'])|list %}
+    {% if identity_yogas %}
+    <h2>Selected D1 career combinations</h2>
+    <p class="small">These combinations add traditional context to career identity; their formation alone does not establish strength or outcomes.</p>
+    {% for item in identity_yogas[:2] %}
+    <article class="executive-factor-card {% if item.status == 'partial' %}obstruction{% endif %}">
+      <div class="factor-tag">{{ item.status_label }}</div><div class="factor-title">{{ item.title }}</div>
+      <p>{{ item.llm_interpretation or item.summary }}</p>
+      {% if item.evidence %}<p class="factor-evidence"><strong>Calculated chart:</strong> {% for evidence in item.evidence[:3] %}{{ evidence.label }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+    </article>
+    {% endfor %}
+    {% endif %}
+  </section>
+
+  {% set career_reading = r.executive_reading or {} %}
+  {% set career_timing = career_reading.timing_assessment or {} %}
+  {% set career_condition_context = career_reading.get('astrological_condition_context') or {} %}
+  {% set all_career_factors = career_reading.career_factors or [] %}
+  {% set career_support = all_career_factors|selectattr('group', 'equalto', 'support')|list %}
+  {% set career_tensions = all_career_factors|selectattr('group', 'equalto', 'obstruction')|list %}
+  <section class="report-page career-astrology-page">
+    <header class="page-top">
+      <div class="eyebrow">04 / Career astrology</div>
+      <h1>Your career themes and timing</h1>
+      <p class="deck">Natal chart themes and calculated timing for your chosen period. Timing is symbolic, not an event forecast.</p>
+    </header>
+
+    {% if career_reading.career_goal_supplied %}
+    <div class="executive-goal">
+      <div class="label">Career goal in this reading</div>
+      <div class="goal-text">{{ career_reading.career_goal }}</div>
+      <div class="small">{{ career_reading.tradition_label or 'Selected astrology method' }}{% if career_reading.planning_horizon_label and career_reading.planning_horizon_label != 'Not supplied' %} | Selected period: {{ career_reading.planning_horizon_label }}{% endif %}</div>
+    </div>
+    {% endif %}
+
+    {% set event_timing = career_timing.get('event_assessments') or [] %}
+    {% set timing_items = career_timing.get('items') or [] %}
+    {% if event_timing %}{% set timing_items = [] %}{% endif %}
+    {% if not career_timing.get('items') and not event_timing %}<p class="small"><strong>Timing:</strong> No calculated window is available for this period. {{ career_timing.unavailable_reason or 'No ambition-linked timing result was calculated for the selected period.' }}</p>{% endif %}
+
+    <div class="executive-timing-panel">
+      <div class="label">Natal chart and career direction</div>
+      <p>{{ (career_reading.conclusion or career_reading.executive_answer or career_reading.alignment_rationale or 'The calculated natal chart factors for this career question are listed below.')|truncate(360, True, '…') }}</p>
+    </div>
+
+    <h2>Natal factors linked to this career question</h2>
+    {% for item in (career_support + career_tensions)[:3] %}
+      {% set evidence = item.evidence or item.observed_evidence or [] %}
+      <article class="executive-factor-card {% if item.group == 'obstruction' %}obstruction{% endif %}">
+        <div class="factor-tag">{% if item.group == 'obstruction' %}Possible chart tension{% else %}Supporting chart theme{% endif %}</div>
+        <div class="factor-title">{{ item.title }}</div>
+        <p>{{ (item.llm_interpretation or item.plain_explanation or item.traditional_rationale or 'No interpretation was supplied for this calculated factor.')|truncate(420, True, '…') }}</p>
+        {% if evidence %}<p class="factor-evidence"><strong>Calculated chart:</strong> {% for source in evidence %}{{ source.label }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+      </article>
+    {% else %}
+      <p class="small">The selected rules did not identify a supporting or challenging natal factor for this career question.</p>
+    {% endfor %}
+    {% set astrology_yogas = yoga_records|selectattr('rule_id', 'in', yoga_sections.get('career_astrology', []))|selectattr('status', 'in', ['formed', 'partial'])|list %}
+    {% if career_yogas.status and career_yogas.status != 'not_applicable' %}
+    <h2>Named D1 Jyotisha combinations</h2>
+    {% if astrology_yogas %}
+      {% for item in astrology_yogas[:3] %}
+      <article class="executive-factor-card {% if item.status == 'partial' %}obstruction{% endif %}">
+        <div class="factor-tag">{{ item.status_label }}</div><div class="factor-title">{{ item.title }}</div>
+        <p>{{ item.llm_interpretation or item.summary }}</p>
+        {% if item.evidence %}<p class="factor-evidence"><strong>Calculated chart:</strong> {% for evidence in item.evidence[:3] %}{{ evidence.label }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+      </article>
+      {% endfor %}
+      {% if astrology_yogas|length > 3 %}<p class="small">{{ astrology_yogas|length - 3 }} additional formed or partial checks, along with checks that were not formed or could not be assessed, appear in the methodology appendix.</p>{% endif %}
+    {% else %}<p class="small">{{ (career_yogas.summary or {}).get('text') or 'No listed D1 combination was confirmed. Check the appendix for individual results and any unavailable data.' }} This is not a negative career prediction.</p>{% endif %}
+    {% endif %}
+    {% set divisional_sections = career_reading.divisional_section_context or {} %}
+    {% set d10_context = divisional_sections.get('d10') or {} %}
+    {% if divisional_sections.applicable %}
+    <h2>D10 Dashamsa career-expression context</h2>
+    <p class="small">These configured D10 career-axis factors add Jyotisha context to D1. They do not change the profession or achievement assessment. Transit windows below use D1 factors; a D10 connection may be shown only as a cross-check on a calculated Dasha lord.</p>
+    {% for item in d10_context.factors or [] if item.status != 'unavailable' %}
+      {% set evidence = item.evidence or [] %}
+      <article class="executive-factor-card {% if item.group == 'tension' %}obstruction{% endif %}">
+      <div class="factor-tag">{{ item.chart }} · {% if item.group == 'support' %}Career-axis connection{% elif item.group == 'tension' %}Condition to weigh{% else %}Descriptive chart context{% endif %}</div>
+        <div class="factor-title">{{ item.title }}</div>
+        <p>{{ item.llm_interpretation or item.interpretation }}</p>
+        {% if evidence %}<p class="factor-evidence"><strong>Calculated chart:</strong> {% for source in evidence %}{{ source.label }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+      </article>
+    {% endfor %}
+    {% if not d10_context.factors or d10_context.status in ['unavailable_birth_time_unknown', 'withheld_birth_time_sensitive', 'unavailable'] %}
+      <div class="callout"><div class="label">D10 house-based reading unavailable</div><p>{{ d10_context.reason or 'D10 Ascendant and house placements could not be confirmed from the supplied birth-time data.' }} D10 planet positions remain listed in the methodology appendix when calculated.</p></div>
+    {% endif %}
+    {% endif %}
+    {% if career_condition_context.get('selected_goal_planet_conditions') %}
+    <div class="condition-note"><strong>Planet conditions linked to the selected career rules:</strong>
+      {% for planet in career_condition_context.get('selected_goal_planet_conditions', [])[:2] %}
+        {% if planet.condition_summary %}{{ planet.planet }}: {{ planet.condition_summary|truncate(115, True, '...') }}{% if not loop.last %}; {% endif %}{% endif %}
+      {% endfor %}
+      These are chart-condition details, not separate career scores.
+    </div>
+    {% endif %}
+
+    {% if timing_items %}
+      <h2>Calculated timing for this period</h2>
+      <p class="small">Prepared {{ career_timing['generated_on'] or career_reading.generated_on or r.generated_at }}{% if career_timing['window_start'] and career_timing['window_end'] %} | Window: {{ career_timing['window_start'] }} to {{ career_timing['window_end'] }}{% elif career_reading.planning_horizon_label and career_reading.planning_horizon_label != 'Not supplied' %} | Selected period: {{ career_reading.planning_horizon_label }}{% endif %}{% if career_timing['technique'] %} | {{ career_timing['technique'] }}{% endif %}</p>
+      {% if career_timing['technique'] == 'Western tropical transits' %}<p class="timing-exact">Transit windows use sampled daily contacts; their boundaries are approximate.</p>{% endif %}
+      {% for item in timing_items[:2] %}
+      <article class="career-timing-record">
+        <div class="career-timing-heading"><strong>{{ item.planet_or_point or item.technique }}</strong><span>{{ item.start_date }} to {{ item.end_date }}</span></div>
+        <div class="timing-focus-label">Traditional reading for this career question</div>
+        <p>{{ (item.career_development_interpretation or item.llm_interpretation or item.traditional_interpretation or 'No interpretation was supplied for this calculated period.')|truncate(820, True, '...') }}</p>
+        {% if item.linked_theme_titles %}<p class="factor-evidence"><strong>Why it is linked:</strong> This contact reaches a natal factor used in the chart themes for {{ item.linked_theme_titles|join(' and ') }}.</p>
+        {% elif item.ambition_relevance %}<p class="factor-evidence"><strong>Why it is linked:</strong> {{ item.ambition_relevance|truncate(260, True, '...') }}</p>{% endif %}
+        {% if item.calculated_natal_placement %}<p class="timing-exact"><strong>Natal factor:</strong> {{ item.calculated_natal_placement }}</p>{% endif %}
+        {% if item.exact_calculation %}<p class="timing-exact"><strong>Calculation:</strong> {{ item.exact_calculation }}</p>{% endif %}
+        {% if item.limitations %}<p class="timing-limit"><strong>Limit:</strong> {{ item.limitations|truncate(260, True, '...') }}</p>{% endif %}
+      </article>
+      {% endfor %}
+    {% endif %}
+    {% if event_timing %}
+      <h2>Career-event timing checks</h2>
+      <p class="timing-exact">These are traditional chart associations selected for your stated goal. House links and timing contacts do not predict that an event will happen.</p>
+      {% for event in event_timing %}
+      <article class="career-event-timing">
+        <h3>{{ event.title }}</h3>
+        <p><strong>Houses considered:</strong> {{ event.candidate_houses|join(', ') }}{% if event.additional_house_links %} | Additional context: {{ event.additional_house_links|join(', ') }}{% endif %}{% if event.condition_house %} | House {{ event.condition_house }} condition also considered{% endif %}</p>
+        <p class="small"><strong>Timing result:</strong> {{ event.timing_result_summary }}</p>
+        <p class="small">{{ event.house_rule_note }}</p>
+        {% if event.period_highlights %}
+          <p><strong>Active Vimshottari chain as of {{ career_timing.generated_on }}:</strong></p>
+          {% if event.period_links %}<p class="small">{{ event.period_links|length }} linked Dasha period(s) fall within the selected horizon; the active chain is shown below. These are symbolic chart links, not event dates.</p>{% endif %}
+          <p class="small">{{ event.dasha_convergence.interpretation }}</p>
+          {% for period in event.period_highlights[:3] %}
+          <p>{% if period.level == 1 %}Mahadasha{% elif period.level == 2 %}Antardasha{% elif period.level == 3 %}Pratyantardasha{% else %}Dasha{% endif %}: {{ period.lord }}{% if period.mahadasha and period.level > 1 %} (Maha {{ period.mahadasha }}{% if period.antardasha and period.level > 2 %}, Antar {{ period.antardasha }}{% endif %}){% endif %}, {{ period.start_date }} to {{ period.end_date }}.{% if period.d1_placement_relevant %} Placed in relevant D1 house {{ period.d1_placement_house }}.{% elif period.d1_placement_general_career_relevant %} Placed in D1 career-related house {{ period.d1_placement_house }}.{% endif %}{% if period.rules_event_houses %} Rules event house(s) {{ period.rules_event_houses|join(', ') }}.{% endif %}{% if period.rules_general_career_houses %} Also rules career house(s) {{ period.rules_general_career_houses|join(', ') }}.{% endif %}{% if period.rules_condition_house %} Rules the condition house linked to this event.{% endif %}{% if not period.has_direct_chart_link %} No direct D1 career or selected-event link was found for this period ruler under these rules.{% elif period.period_relevance == 'general_career_link' %} This is a broader career link; it does not directly link to the selected event houses.{% endif %}{% if period.d10_crosscheck.status == 'symbolic_career_structure_link' %} D10 cross-check: {{ period.d10_crosscheck.roles|join('; ') }}.{% if period.d10_crosscheck.reliability_note %} {{ period.d10_crosscheck.reliability_note }}{% endif %}{% elif period.d10_crosscheck.status in ['unavailable', 'unavailable_near_division_boundary'] %} D10 cross-check unavailable: {{ period.d10_crosscheck.reason }}{% endif %}</p>
+          {% endfor %}
+        {% elif event.dasha_status == 'not_requested' %}
+          <p class="small">Vimshottari periods were not requested for this report.</p>
+        {% elif event.dasha_status == 'unavailable_birth_time_unknown' %}
+          <p class="small">Vimshottari periods are unavailable because birth time is marked unknown.</p>
+        {% else %}
+          <p class="small">No period ruler linked to the selected event houses during this horizon.</p>
+        {% endif %}
+        {% set transit = event.transit_assessment or {} %}
+        {% if transit.windows %}
+          <p class="small">{{ transit.windows|length }} Saturn/Jupiter contact window(s) were calculated; up to two are highlighted below.</p>
+          {% for window in transit.windows[:2] %}
+          <p><strong>{{ window.transit_body }} transit:</strong> {{ window.relation }} to {{ window.target }}, {{ window.start_date }} to {{ window.end_date }}. {{ window.traditional_interpretation }}</p>
+          {% endfor %}
+        {% else %}
+          <p class="small"><strong>Saturn/Jupiter transit check:</strong> {{ transit.reason or 'No relevant contact was calculated.' }}</p>
+        {% endif %}
+        {% set convergence = event.dasha_transit_convergence or {} %}
+        <div class="convergence-note">
+          <p><strong>Dasha and transit overlap:</strong> {{ convergence.interpretation or 'No combined timing assessment is available.' }}</p>
+          {% for overlap in (convergence.windows or [])[:2] %}
+            <p>{{ overlap.start_date }} to {{ overlap.end_date }} — {{ overlap.dasha_lord }} Dasha (level {{ overlap.dasha_level }}) overlaps {{ overlap.transit_body }} {{ overlap.transit_relation }} to {{ overlap.transit_target }}. This is symbolic timing concurrence, not an event prediction.</p>
+          {% endfor %}
+        </div>
+        <p class="small">{{ event.assessment_note }}</p>
+      </article>
+      {% endfor %}
+    {% endif %}
+  </section>
+
+  {% set monthly_forecast = r.get('monthly_forecast') or vm.get('monthly_forecast') or {} %}
+  {% if monthly_forecast.get('months') %}
+  {% set monthly_dasha_status = monthly_forecast.get('dasha_status') or 'unavailable_no_periods' %}
+  <section class="report-page">
+    <header class="page-top"><div class="eyebrow">{{ '09 - MONTH FORECAST AND MONTHLY EVENT BREAKDOWN' if r.is_vedic else '09 - MONTH-BY-MONTH FORECAST' }}</div><h1>{{ 'Month Forecast and Monthly Event Breakdown' if r.is_vedic else 'Month-by-Month Forecast' }}</h1><p class="deck">{% if r.is_vedic %}Chronological Vedic timeline across the selected {{ monthly_forecast.get('horizon_months') or monthly_forecast.months|length }}-month horizon. Monthly transit themes and topic-specific career timing are shown separately. {% if monthly_dasha_status == 'calculated' %}Calculated Vimshottari periods appear as background context.{% elif monthly_dasha_status == 'not_requested' %}Vimshottari periods were not requested.{% else %}Vimshottari period data is unavailable for this report.{% endif %}{% else %}Rolling monthly periods in UTC. Calculated symbolic themes, not predictions of career events.{% endif %}</p></header>
+    <p class="small"><strong>Monthly transit tone:</strong> Supportive means selected supportive contacts without a selected demanding contact; Mixed means both tones are present; Demanding means a demanding contact appears without a supportive one. Emphasis only and No clear signal mark nondirectional or absent contact themes; Unavailable means timing data is incomplete. These labels describe symbolic contacts, not career outcomes.</p>
+    <p class="small"><strong>Topic timing:</strong> Combined criteria met means every configured condition aligns. Partial: some criteria met means a relevant activation appears, but the full combination is not met. Topic timing is separate from monthly transit tone.</p>
+    <p class="small"><strong>Background theme</strong> summarizes broader monthly context. <strong>Active contact</strong> names a dated transit window to a natal factor; it may cover only part of the month. Separate timing methods do not change event-timing assessments.</p>
+    {% for note in monthly_method_notes %}<p class="small">{{ note }}</p>{% endfor %}
+    {% if monthly_forecast.status in ['partial', 'unavailable'] %}<p class="small">Timing data is {{ monthly_forecast.status }}. {{ monthly_forecast.months[0].cautions|join(' ') }}</p>{% endif %}
+    <table class="matrix">
+      <thead><tr><th scope="col">Month / exact dates</th><th scope="col">{% if r.is_vedic %}Leading contact, monthly tone{% if monthly_dasha_status == 'calculated' %}, Vimshottari context{% endif %} and career event assessments{% else %}Monthly background, active contacts and timing context{% endif %}</th></tr></thead>
+      <tbody>{% for month in monthly_timing_rows %}
+        {% set month_story = ((r.get('career_story') or {}).get('months') or [])|selectattr('index', 'equalto', month.index)|first %}
+        <tr><td>Period {{ month.index }}<br>{{ month.start_date }} to {{ month.end_date }}</td>
+        <td><strong>Monthly transit tone: {{ month.career_inference_display_label or 'Unavailable' }}</strong><p class="small">{{ month.career_inference_display_reason or 'No monthly tone explanation is available.' }}</p>
+          <p><strong>Background theme:</strong> {{ month.outlook_label }}. {{ month.summary }}</p>
+          {% if not r.is_vedic and month_story and month_story.paragraphs %}<p><strong>Chart reading:</strong> {{ month_story.paragraphs[0] }}</p>
+          {% elif not r.is_vedic and month.interpretation_paragraphs %}<p><strong>Chart reading:</strong> {{ month.interpretation_paragraphs[0] }}</p>
+          {% elif r.is_vedic %}<p><strong>Leading chart contact and interpretation:</strong> {{ month.monthly_interpretation or 'No separate monthly interpretation is available.' }}</p>{% endif %}
+          {% if r.is_vedic and month.transit_day_summary %}<p class="small"><strong>Moon-relative Jupiter/Saturn transit days:</strong> {{ month.transit_day_summary }}</p>{% endif %}
+          {% if month.background_period_context %}<p><strong>{% if r.is_vedic %}Vimshottari background context{% else %}Background period context{% endif %}</strong></p>{% for text in month.background_period_context[:3] %}<p class="small">{{ text }}</p>{% endfor %}{% endif %}
+          {% if r.is_vedic and month.event_assessments %}<div class="monthly-event-assessments"><p class="label">Promotion, job-change and income assessments</p>{% for assessment in month.event_assessments %}<div class="monthly-event-assessment"><p><strong>{{ assessment.title }}</strong></p>{% if assessment.details %}<p class="monthly-event-status">{{ assessment.details[0] }}</p>{% for text in assessment.details[1:] %}<p class="small">{{ text }}</p>{% endfor %}{% endif %}</div>{% endfor %}</div>{% endif %}
+          {% if month.active_natal_contacts %}<p><strong>Active rolling transit windows to natal factors</strong></p>{% for text in month.active_natal_contacts %}<p class="small">{{ text }}</p>{% endfor %}{% if month.active_natal_contact_count > month.active_natal_contacts|length %}<p class="small">{{ month.active_natal_contact_count - month.active_natal_contacts|length }} additional active contact(s) in this period.</p>{% endif %}{% else %}<p class="small">No career-relevant natal transit contact is active in this rolling month; the background theme is not an event trigger.</p>{% endif %}
+          {% if month.progressed_contacts %}<p><strong>Secondary progressed aspects</strong></p>{% for text in month.progressed_contacts %}<p class="small">{{ text }}</p>{% endfor %}{% if month.progressed_contact_count > month.progressed_contacts|length %}<p class="small">{{ month.progressed_contact_count - month.progressed_contacts|length }} additional progressed contact(s) in this period.</p>{% endif %}{% endif %}
+          {% if month.solar_arc_contacts %}<p><strong>Solar arc contacts</strong></p>{% for text in month.solar_arc_contacts %}<p class="small">{{ text }}</p>{% endfor %}{% if month.solar_arc_contact_count > month.solar_arc_contacts|length %}<p class="small">{{ month.solar_arc_contact_count - month.solar_arc_contacts|length }} additional solar arc contact(s) in this period.</p>{% endif %}{% endif %}
+          {% if month.annual_profection_context %}<p><strong>Optional annual profection context</strong></p>{% for text in month.annual_profection_context %}<p class="small">{{ text }}</p>{% endfor %}{% endif %}
+          {% if month.status in ['partial', 'unavailable'] %}<p class="small">Timing data: {{ month.status }}.</p>{% endif %}
+        </td></tr>
+      {% endfor %}</tbody>
+    </table>
+    {% if r.is_vedic and monthly_forecast.get('remedies_enabled') %}<div class="callout"><div class="label">Optional monthly practices</div><p>{{ monthly_forecast.get('remedy_note') }}</p><p>Choose a practice that fits your beliefs, or use its non-religious alternative. These practices are optional and do not determine career outcomes.</p></div>{% endif %}
+  </section>
+  {% endif %}
+  {% if not r.is_vedic %}
+  <section class="report-page">
+    <header class="page-top"><div class="eyebrow">06 — CAREER PATHS, LEADERSHIP AND PROFESSIONAL GROWTH</div><h1>Career Paths, Leadership and Professional Growth</h1><p class="deck">Compare actual opportunities, evidence, trade-offs and personal preference.</p></header>
+    <table class="matrix">
+      <thead><tr><th scope="col" class="criterion">Real-world criterion</th>{% for title in r.visuals.pathway_matrix.columns %}{% set selected = (r.visuals.pathway_matrix.selected_index is defined and r.visuals.pathway_matrix.selected_index == loop.index0) or title == r.visuals.pathway_matrix.selected %}<th scope="col" class="{% if selected %}selected-path{% endif %}">{{ title }}{% if selected %}<br><span class="selected-badge">STATED DIRECTION</span>{% endif %}</th>{% endfor %}</tr></thead>
+      <tbody>{% for row in r.visuals.pathway_matrix.rows %}<tr><td class="criterion">{{ row.criterion }}</td>{% for value in row['values'] %}<td>{{ value }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table>
+    <div class="callout"><div class="label">Your preference - user provided</div><p><strong>{{ r.visuals.pathway_matrix.selected }}</strong></p><p>Use this as a current preference, then check it against interest, demonstrated results, role requirements, decision rights and constraints.</p></div>
+    {% if promotion_objective_evidence %}<article class="promotion-objective-evidence">
+      <div class="label">How the chart rules relate to your promotion goal</div>
+      <p>Professional advancement is the direct comparison. Leadership and authority matter if the new role expands decision rights or accountability; recognition concerns visibility and credit, which are not the same as promotion.</p>
+      <div class="grid-2">
+      {% for item in promotion_objective_evidence.items %}<article class="reader-block">
+        <h3>{{ item.title }}</h3><p><strong>Symbolic result:</strong> {{ item.verdict }}</p>
+        <p>{{ item.relevance }}</p><p>{{ item.interpretation }}</p>
+        <p><strong>Supporting factors</strong></p>{% if item.supporting %}<ul>{% for factor in item.supporting %}<li>{{ factor }}</li>{% endfor %}</ul>{% elif item.category == 'insufficient_data' %}<p>A supporting assessment is unavailable from the chart data.</p>{% else %}<p>No prominent supporting factor was identified by these selected rules.</p>{% endif %}
+        <p><strong>Qualifying factors</strong></p>{% if item.qualifying %}<ul>{% for factor in item.qualifying %}<li>{{ factor }}</li>{% endfor %}</ul>{% elif item.category == 'insufficient_data' %}<p>A qualifying assessment is unavailable from the chart data.</p>{% else %}<p>No prominent qualifying factor was identified by these selected rules.</p>{% endif %}
+        {% if item.non_prominent %}<p class="small">Checked but not prominent is neutral; it is not evidence against promotion.</p>{% endif %}
+      </article>{% endfor %}
+      </div>
+      <p class="small">Compare the proposed change in scope, authority, accountability and visibility with the written role criteria. These symbolic assessments do not measure readiness or predict promotion; advancement can also follow a specialist path.</p>
+    </article>{% endif %}
+    <p class="page-note">The matrix is a practical comparison based on the stated goal. Actual requirements and opportunities vary by field. No path is ranked by astrology.{% if r.divisional_charts.status == 'calculated' %} The configured D10 rules describe general career-axis context and do not compare employment with entrepreneurship.{% endif %}</p>
+    {% if r.remedies %}<div class="remedy-list"><div class="label">Optional traditional practices</div><p>These suggestions follow traditional dignity classifications and are for personal reflection.</p>
+      {% for item in r.remedies %}<p><strong>{{ item.planet }} ({{ item.issue }}):</strong> {{ item.recommendation }}{% if item.reflection %} {{ item.reflection }}{% endif %}</p>{% endfor %}
+    </div>{% endif %}
+  </section>
+  {% endif %}
+
+  {% if not r.is_vedic %}
+  <section class="report-page">
+    <header class="page-top"><div class="eyebrow">07 — WORK ENVIRONMENT, EARNINGS, RELATIONSHIPS AND MOBILITY</div><h1>Work Environment, Earnings, Relationships and Mobility</h1><p class="deck">Chart themes are symbolic. Career-coaching checks below use observable market conditions and personal constraints.</p></header>
+    {% set adv = r.advancement %}
+    {% set advancement_conditions = adv.get('astrological_condition_context') or {} %}
+    {% set career_event_timings = career_timing.get('event_assessments') or [] %}
+    {% set salary_timing = career_event_timings|selectattr('event_id', 'equalto', 'salary_increase')|first %}
+    {% set change_timing = career_event_timings|selectattr('event_id', 'equalto', 'job_change')|first %}
+    {% set international_timing = career_event_timings|selectattr('event_id', 'equalto', 'international_assignment')|first %}
+    <div class="career-cards">
+      <div class="card"><div class="label">Earnings and financial security</div><div class="module-label">Astrological interpretation</div><p>{{ adv.earnings }}</p>{% for planet in advancement_conditions.get('earnings_and_resources', [])[:1] %}{% if planet.condition_summary %}<p class="condition-context"><strong>{{ planet.planet }} condition:</strong> {{ planet.condition_summary|truncate(120, True, '...') }}</p>{% endif %}{% endfor %}{% if salary_timing %}<p class="timing-exact"><strong>Salary timing check:</strong> {{ salary_timing.period_links|length }} linked Dasha period(s); {{ (salary_timing.transit_assessment.windows or [])|length }} Saturn/Jupiter transit contact(s) calculated. These are symbolic chart links, not an earnings forecast.</p>{% endif %}<div class="module-label">Career-coaching check</div><p>{{ r.coaching_checks.earnings }}</p></div>
+      <div class="card"><div class="label">Professional networks and reputation</div><div class="module-label">Astrological interpretation</div><p>{{ adv.networks }}</p>{% for planet in advancement_conditions.get('career_and_recognition', [])[:1] %}{% if planet.condition_summary %}<p class="condition-context"><strong>{{ planet.planet }} condition:</strong> {{ planet.condition_summary|truncate(120, True, '...') }}</p>{% endif %}{% endfor %}<div class="module-label">Career-coaching check</div><p>{{ r.coaching_checks.networks }}</p></div>
+    </div>
+    <div class="career-cards">
+      <div class="card"><div class="label">Partnerships and job changes</div><div class="module-label">Astrological interpretation</div><p>{{ adv.partnerships }} {{ adv.change }}</p>{% for planet in advancement_conditions.get('partnerships_and_change', [])[:1] %}{% if planet.condition_summary %}<p class="condition-context"><strong>{{ planet.planet }} condition:</strong> {{ planet.condition_summary|truncate(120, True, '...') }}</p>{% endif %}{% endfor %}{% if change_timing %}<p class="timing-exact"><strong>Job-change timing check:</strong> {{ change_timing.period_links|length }} linked Dasha period(s); {{ (change_timing.transit_assessment.windows or [])|length }} Saturn/Jupiter transit contact(s) calculated. These are symbolic chart links, not an event forecast.</p>{% endif %}<div class="module-label">Career-coaching check</div><p>{{ r.coaching_checks.partnerships_and_change }}</p></div>
+      <div class="card"><div class="label">International or remote opportunities</div><div class="module-label">Astrological interpretation</div><p>{{ adv.mobility }}</p>{% for planet in advancement_conditions.get('mobility_and_international_work', [])[:1] %}{% if planet.condition_summary %}<p class="condition-context"><strong>{{ planet.planet }} condition:</strong> {{ planet.condition_summary|truncate(120, True, '...') }}</p>{% endif %}{% endfor %}{% if international_timing %}<p class="timing-exact"><strong>International timing check:</strong> {{ international_timing.period_links|length }} linked Dasha period(s); {{ (international_timing.transit_assessment.windows or [])|length }} Saturn/Jupiter transit contact(s) calculated. These are symbolic chart links, not an opportunity forecast.</p>{% endif %}<div class="module-label">Career-coaching check</div><p>{{ r.coaching_checks.mobility }}</p></div>
+    </div>
+    <div class="callout"><strong>Decision check:</strong> Before changing roles or geography, compare scope, decision authority, market demand, financial impact and personal fit.</div>
+    {% set capital_yogas = yoga_records|selectattr('rule_id', 'in', yoga_sections.get('career_capital', []))|selectattr('status', 'in', ['formed', 'partial'])|list %}
+    {% if capital_yogas %}<div class="divisional-context-card"><div class="label">D1 livelihood and gains combinations</div>
+      {% for item in capital_yogas %}<p><strong>{{ item.title }} — {{ item.status_label|lower }}.</strong> {{ item.llm_interpretation or item.summary }}{% if item.evidence %} <span class="muted">Calculated: {% for evidence in item.evidence[:2] %}{{ evidence.label }}{% if not loop.last %}; {% endif %}{% endfor %}.</span>{% endif %}</p>{% endfor %}
+      <p class="small">These combinations are symbolic; they do not estimate salary, wealth, or commercial results.</p>
+    {% elif career_yogas.status and career_yogas.status != 'not_applicable' %}<div class="divisional-context-card"><div class="label">D1 livelihood and gains combinations</div><p>{% set unavailable_capital = yoga_records|selectattr('rule_id', 'in', yoga_sections.get('career_capital', []))|selectattr('status', 'equalto', 'unavailable')|list %}{% if unavailable_capital %}One or both selected combinations could not be assessed from the available chart data. The appendix shows which inputs are missing.{% else %}No listed 2nd/11th or 10th/11th combination met its configured condition. This does not predict income or lack of gains.{% endif %}</p><p class="small">These symbolic checks do not estimate salary, wealth, or business results.</p></div>{% endif %}
+    {% if r.divisional_charts.status == 'calculated' %}<p class="page-note">Earnings and network themes here use the D1 chart. The current D9/D10 rules add career context; they do not calculate salary, wealth or commercial outcomes.</p>{% endif %}
+  </section>
+  {% endif %}
+
+  <section class="report-page planning-horizon-page">
+    {% set planning = r.reader_content.planning if r.reader_content else none %}
+    <header class="page-top"><div class="eyebrow">{{ '10 &#8212; CAREER PLANNING HORIZON AND PRACTICAL IMPLICATIONS' if not r.is_vedic else '10 / CAREER PLANNING HORIZON AND PRACTICAL IMPLICATIONS' }}</div><h1>Career Planning Horizon and Practical Implications</h1><p class="deck">{% if r.is_vedic and planning %}{{ planning.intro }}{% else %}A practical calendar that follows the planning horizon supplied by the reader. Review points are not promised events.{% endif %}</p></header>
+    {% if r.is_vedic and planning %}
+      <div class="callout planning-horizon-summary"><div class="label">Planning horizon and forecast coverage</div><p>{{ planning.horizon_summary }}</p></div>
+      <h2>Decision calendar</h2><p class="small">{{ planning.calendar_intro }}</p>
+      <div class="grid-2 planning-calendar-grid">
+        {% for item in planning.decision_calendar %}<article class="card planning-stage-card"><div class="label">{{ item.period }} | {{ item.date_range }}</div><h3>{{ item.title }}</h3><p>{{ item.action }}</p><p class="small"><strong>Evidence to review:</strong> {{ item.evidence }}</p>
+          {% if item.timing_highlights %}{% set highlight = item.timing_highlights[0] %}<div class="planning-timing"><div class="module-label">Calculated astrological context</div><p class="small"><strong>{{ highlight.date_range }} | {{ highlight.title }}</strong></p>{% if highlight.summary %}<p class="small">{{ highlight.summary }}</p>{% endif %}</div>{% else %}<p class="small">{{ item.coverage_note }}</p>{% endif %}
+        </article>{% else %}<article class="card"><p>No practical stage calendar was supplied.</p><p class="small">{{ planning.forecast_coverage or planning.note }}</p></article>{% endfor %}
+      </div>
+      <p class="page-note">{{ planning.note }}</p>
+    {% elif r.visuals.roadmap %}
+      {% if r.visuals.svgs.roadmap_svg %}<div class="svg-visual roadmap-svg">{{ r.visuals.svgs.roadmap_svg|safe }}</div>{% endif %}
+      <div class="quarter-details">
+        {% for item in r.visuals.roadmap %}<div class="quarter"><div class="label">{{ item.quarter }} | {{ item.range }}</div><h3>{{ item.llm_title or item.title }}</h3><p>{{ item.llm_action or item.action }}</p><p class="small"><strong>Evidence:</strong> {{ item.llm_evidence or item.evidence }}</p></div>{% endfor %}
+      </div>
+      <p class="page-note">Milestones follow the user-selected horizon. They are review points, not promised events.</p>
+    {% else %}
+      <div class="callout"><strong>No calendar horizon was supplied.</strong> The 90-day plan that follows has no additional dates assigned.</div>
+    {% endif %}
+    <div class="callout"><div class="label">Review with evidence</div><p>At each checkpoint, collect relevant work, informed feedback, opportunity requirements and constraints. Continue, adjust or pause based on what you learn.</p></div>
+  </section>
+
+  <section class="report-page action-plan-page">
+    <header class="page-top"><div class="eyebrow">{{ 'YOUR 90-DAY DEVELOPMENT PLAN' if not r.is_vedic else '10 / PRACTICAL FOLLOW-THROUGH' }}</div><h1>{{ 'Your 90-day development experiment' if not r.is_vedic else 'Your first 90 days' }}</h1><p class="deck">Practical coaching based on the stated role and target; these actions are not derived from astrology.</p></header>
+    <div class="grid-3">
+      <div class="card plan-stage"><div class="label">Days 01-30</div><h2>{{ r.visuals.plan_stages[0].title }}</h2><p>{{ r.visuals.plan.days_01_30 }}</p><p class="small"><strong>Evidence to keep:</strong> {{ r.visuals.plan_stages[0].evidence }}</p></div>
+      <div class="card plan-stage"><div class="label">Days 31-60</div><h2>{{ r.visuals.plan_stages[1].title }}</h2><p>{{ r.visuals.plan.days_31_60 }}</p><p class="small"><strong>Evidence to keep:</strong> {{ r.visuals.plan_stages[1].evidence }}</p></div>
+      <div class="card plan-stage"><div class="label">Days 61-90</div><h2>{{ r.visuals.plan_stages[2].title }}</h2><p>{{ r.visuals.plan.days_61_90 }}</p><p class="small"><strong>Evidence to keep:</strong> {{ r.visuals.plan_stages[2].evidence }}</p></div>
+    </div>
+    <div class="callout"><div class="label">Conversation prompts</div><ul>{% for question in r.visuals.conversation_prompts or r.reader_questions[:3] %}<li>{{ question }}</li>{% else %}<li>What evidence matters for the stated goal?</li><li>Which opportunity can I test now?</li><li>Whose informed feedback would help?</li>{% endfor %}</ul></div>
+    <div class="grid-2"><div class="card"><div class="label">Track monthly</div><p>Relevant work, useful feedback, real opportunities and conditions that support progress.</p></div><div class="card"><div class="label">Keep the decision grounded</div><p>Use experience, opportunity requirements, market demand, financial needs and personal priorities to choose the next step.</p></div></div>
+  </section>
+
+  {% set aptitude = r.career_aptitude or {} %}
+  {% set aptitude_dimensions = aptitude.dimensions or {} %}
+  <section class="report-page aptitude-page">
+    <header class="page-top"><div class="eyebrow">{{ '11 &#8212; DETAILED CAREER SYNTHESIS' if not r.is_vedic else '11 / DETAILED CAREER SYNTHESIS' }}</div><h1>Detailed Career Synthesis</h1><p class="deck">{% if r.is_vedic and r.reader_content and r.reader_content.summary.synthesis %}{{ r.reader_content.summary.intro }}{% else %}A unified view of profession themes, achievement themes, chart cross-checks, and calculated timing.{% endif %}</p></header>
+    {% if r.is_vedic and r.reader_content and r.reader_content.summary.synthesis %}
+      <div class="career-synthesis-narrative">{% for text in r.reader_content.summary.synthesis.paragraphs %}<p>{{ text }}</p>{% endfor %}</div>
+    {% else %}
+    <div class="aptitude-intro"><p><strong>How to read this page:</strong> Each verdict is a comparison with the named traditional rules. It is not a measure of ability, practical fit, or career success. Your role and options are user-supplied; the horoscope does not verify them.</p><p class="aptitude-meta">Method version {{ aptitude.version }} | {{ aptitude.chart_method.astrological_system|capitalize }} / {{ aptitude.chart_method.zodiac|capitalize }} | {{ aptitude.chart_method.house_system|replace('_', ' ')|title }} houses{% if aptitude.chart_method.ayanamsha_used %} | {{ aptitude.chart_method.ayanamsha_used }} ayanamsha{% endif %}</p></div>
+
+    {% set comparison = aptitude_dimensions.get('archetype_comparison') or {} %}
+    <h2>Professional archetype comparison</h2>
+    <p class="small">The same calculated chart is checked against each selected profession family. These results do not rank real-world options.</p>
+    {% for item in comparison.assessments or [] %}
+    <article class="aptitude-assessment">
+      <div class="module-label">{{ item.scope|replace('_', ' ')|title }}</div>
+      <h3>{{ item.title }} <span class="alignment-status status-{{ status_classes.get(item.alignment_category, 'insufficient') }}">{{ status_labels.get(item.alignment_category, 'Not enough chart information') }}</span></h3>
+      <p>{{ item.llm_interpretation or item.summary }}</p>
+      {% if item.supporting_indicators %}<p><strong>Support:</strong> {% for factor in item.supporting_indicators[:2] %}{{ factor.title }}{% if factor.evidence %} ({{ factor.evidence[0].label }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+      {% if item.limiting_indicators %}<p><strong>Limiting themes:</strong> {% for factor in item.limiting_indicators[:2] %}{{ factor.title }}{% if factor.evidence %} ({{ factor.evidence[0].label }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}. These are interpretive tensions, not disqualifications.</p>{% endif %}
+      {% if item.non_prominent_indicators %}<p><strong>Not prominent:</strong> {% for factor in item.non_prominent_indicators[:2] %}{{ factor.title }}{% if not loop.last %}; {% endif %}{% endfor %}. Their absence is not an obstacle.</p>{% endif %}
+      <p class="aptitude-meta"><strong>D1/D10:</strong> {{ item.d1_d10_crosscheck.label }}. {{ item.d1_d10_crosscheck.interpretation }}{% if item.d1_d10_crosscheck.factors %} {% for factor in item.d1_d10_crosscheck.factors[:2] %}{{ factor.title }}: {{ factor.interpretation }}{% if not loop.last %} {% endif %}{% endfor %}{% endif %}</p>
+      <p class="aptitude-meta"><strong>Yoga check:</strong> {{ item.yoga_assessment.note }}{% if item.yoga_assessment.records %} {% for yoga in item.yoga_assessment.records[:2] %}{{ yoga.title }} — {{ yoga.status_label|lower }}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}</p>
+      <p class="aptitude-rule-note"><strong>Rules:</strong> {% for rule in item.calculation_rules %}{{ rule.rule_id }} ({{ rule.status|replace('_', ' ') }}){% if rule.evidence %} — {% for evidence in rule.evidence[:1] %}{{ evidence.label }}{% endfor %}{% endif %}{% if not loop.last %}; {% endif %}{% else %}No applicable rule could be evaluated.{% endfor %}</p>
+    </article>
+    {% else %}<p class="small">No recognizable current, target, or comparison profession was supplied. The organizational-work and independent-business comparison appears under stability and transition below.</p>{% endfor %}
+    {% if comparison.general_d1_career_yogas %}<p class="aptitude-meta"><strong>General D1 Jyotisha career combinations:</strong> {% for yoga in comparison.general_d1_career_yogas %}{{ yoga.title }} — {{ yoga.status_label|lower }}{% if not loop.last %}; {% endif %}{% endfor %}. These checks are not profession-specific. Full checked and unmet conditions are in the methodology appendix.</p>{% endif %}
+
+    {% set authority = aptitude_dimensions.get('authority_and_advancement') or {} %}
+    <h2>Authority and advancement</h2>
+    <p class="small">Authority, promotion, and recognition use separate chart signatures; they are not treated as the same outcome.</p>
+    {% for item in authority.assessments or [] %}
+      <article class="aptitude-assessment">
+        <div class="module-label">{{ item.title }} · {{ status_labels.get(item.alignment_category, 'Not enough chart information') }}</div>
+        <p>{{ item.llm_interpretation or item.summary }}</p>
+        {% if item.supporting_indicators %}<p><strong>Support:</strong> {% for factor in item.supporting_indicators[:2] %}{{ factor.title }}{% if factor.evidence %} ({{ factor.evidence[0].label }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+        {% if item.limiting_indicators %}<p><strong>Tensions:</strong> {% for factor in item.limiting_indicators[:2] %}{{ factor.title }}{% if factor.evidence %} ({{ factor.evidence[0].label }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+        <p class="aptitude-meta"><strong>D1/D10:</strong> {{ item.d1_d10_crosscheck.label }}. {{ item.d1_d10_crosscheck.interpretation }}{% for factor in item.d1_d10_crosscheck.factors[:2] %} {{ factor.title }} — {{ factor.interpretation }}{% endfor %}</p>
+        <p class="aptitude-meta"><strong>Yoga conditions:</strong> {{ item.yoga_assessment.note }}{% for yoga in item.yoga_assessment.records %} {{ yoga.title }}: {{ yoga.status_label|lower }} ({{ yoga.summary }}){% if yoga.unmet_conditions %} Unmet: {{ yoga.unmet_conditions|join('; ') }}.{% endif %}{% endfor %}</p>
+        <p class="aptitude-rule-note"><strong>Rules used:</strong> {% for rule in item.calculation_rules %}{{ rule.rule_id }} ({{ rule.status|replace('_', ' ') }}){% if not loop.last %}; {% endif %}{% else %}No applicable rule was assessed.{% endfor %}</p>
+      </article>
+    {% else %}<p class="small">Authority and advancement assessments are unavailable for this chart method.</p>{% endfor %}
+
+    {% set finance = aptitude_dimensions.get('financial_potential') or {} %}
+    <h2>Financial potential through career</h2>
+    {% set finance_item = finance.assessment or {} %}
+    {% if finance_item %}<article class="aptitude-assessment">
+      <div class="module-label">{{ status_labels.get(finance_item.alignment_category, 'Not enough chart information') }}</div>
+      <p>{{ finance_item.llm_interpretation or finance_item.summary }}</p>
+      {% if finance_item.supporting_indicators %}<p><strong>Support:</strong> {% for factor in finance_item.supporting_indicators[:3] %}{{ factor.title }}{% if factor.evidence %} ({{ factor.evidence[0].label }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+      {% if finance_item.limiting_indicators %}<p><strong>Tensions:</strong> {% for factor in finance_item.limiting_indicators[:2] %}{{ factor.title }}{% if factor.evidence %} ({{ factor.evidence[0].label }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+      <p class="aptitude-meta"><strong>D1/D10:</strong> {{ finance_item.d1_d10_crosscheck.label }}. {{ finance_item.d1_d10_crosscheck.interpretation }}</p>
+      <p class="aptitude-meta"><strong>Yoga conditions:</strong> {{ finance_item.yoga_assessment.note }}{% for yoga in finance_item.yoga_assessment.records %} {{ yoga.title }} — {{ yoga.status_label|lower }}. {{ yoga.summary }}{% if yoga.unmet_conditions %} Unmet: {{ yoga.unmet_conditions|join('; ') }}.{% endif %}{% endfor %}</p>
+      <p class="aptitude-rule-note"><strong>Rules used:</strong> {% for rule in finance_item.calculation_rules %}{{ rule.rule_id }} ({{ rule.status|replace('_', ' ') }}){% if not loop.last %}; {% endif %}{% else %}No applicable rule was assessed.{% endfor %}. This does not estimate income or wealth.</p>
+    </article>{% else %}<p class="small">No financial career-signature assessment is available.</p>{% endif %}
+
+    {% set stability = aptitude_dimensions.get('stability_vs_transformation') or {} %}
+    <h2>Stability versus transformation</h2>
+    {% for item in [stability.stability_assessment, stability.transition_assessment, stability.independent_path_assessment] if item %}
+      <article class="aptitude-assessment">
+        <div class="module-label">{{ item.title }} · {{ status_labels.get(item.alignment_category, 'Not enough chart information') }}</div>
+        <p>{{ item.llm_interpretation or item.summary }}</p>
+        {% if item.supporting_indicators %}<p><strong>Support:</strong> {% for factor in item.supporting_indicators[:2] %}{{ factor.title }}{% if factor.evidence %} ({{ factor.evidence[0].label }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+        {% if item.limiting_indicators %}<p><strong>Tensions:</strong> {% for factor in item.limiting_indicators[:2] %}{{ factor.title }}{% if factor.evidence %} ({{ factor.evidence[0].label }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+        <p class="aptitude-meta"><strong>D1/D10:</strong> {{ item.d1_d10_crosscheck.label }}. {{ item.d1_d10_crosscheck.interpretation }}</p>
+        <p class="aptitude-meta"><strong>Named yogas:</strong> {{ item.yoga_assessment.note }}</p>
+        <p class="aptitude-rule-note"><strong>Rules used:</strong> {% for rule in item.calculation_rules %}{{ rule.rule_id }} ({{ rule.status|replace('_', ' ') }}){% if not loop.last %}; {% endif %}{% else %}No applicable rule was assessed.{% endfor %}</p>
+      </article>
+    {% endfor %}
+    {% for item in stability.pathway_comparison or [] %}<article class="aptitude-assessment"><div class="module-label">{{ item.title }} · {{ status_labels.get(item.alignment_category, 'Not enough chart information') }}</div><p>{{ item.llm_interpretation or item.summary }}</p><p class="aptitude-meta"><strong>Support:</strong> {% for factor in item.supporting_indicators[:2] %}{{ factor.title }}{% if factor.evidence %} ({{ factor.evidence[0].label }}){% endif %}{% if not loop.last %}; {% endif %}{% else %}None identified{% endfor %} | <strong>Limiting:</strong> {% for factor in item.limiting_indicators[:2] %}{{ factor.title }}{% if not loop.last %}; {% endif %}{% else %}None identified{% endfor %}</p><p class="aptitude-meta"><strong>D1/D10:</strong> {{ item.d1_d10_crosscheck.label }}. {{ item.d1_d10_crosscheck.interpretation }}</p><p class="aptitude-meta"><strong>Yoga check:</strong> {{ item.yoga_assessment.note }}{% for yoga in item.yoga_assessment.records %} {{ yoga.title }}: {{ yoga.status_label|lower }}{% if yoga.unmet_conditions %}; unmet conditions: {{ yoga.unmet_conditions|join('; ') }}{% endif %}{% endfor %}</p><p class="aptitude-rule-note"><strong>Rules:</strong> {% for rule in item.calculation_rules %}{{ rule.rule_id }} [{{ rule.status|replace('_', ' ') }}]{% if not loop.last %}; {% endif %}{% else %}No applicable rule was assessed.{% endfor %}</p></article>{% endfor %}
+
+    {% set timing_aptitude = aptitude_dimensions.get('timing_and_opportunities') or {} %}
+    <h2>Timing and opportunities</h2>
+    <p class="aptitude-meta"><strong>Selected horizon:</strong> {{ timing_aptitude.selected_horizon or 'Not supplied' }}{% if timing_aptitude.generated_on %} | Prepared {{ timing_aptitude.generated_on }}{% endif %} | Status: {{ timing_aptitude.status|replace('_', ' ') or 'unavailable' }}</p>
+    <p>{{ timing_aptitude.summary }}</p>
+      {% if timing_aptitude.event_assessments %}
+        {% for event in timing_aptitude.event_assessments %}
+        {% set dasha = event.dasha_convergence or {} %}{% set transit = event.transit_assessment or {} %}{% set convergence = event.dasha_transit_convergence or {} %}
+        <article class="aptitude-assessment">
+        <p class="aptitude-meta"><strong>Event rule:</strong> {{ event.title }} checks houses {{ event.candidate_houses|join(', ') }} under {{ event.house_rule_version }}. These houses select factors; they do not trigger events.</p>
+        <p class="aptitude-meta"><strong>Timing result:</strong> {{ event.timing_result_summary or 'No event-specific timing interpretation is available.' }}</p>
+        <p><strong>{{ event.title }} — period rulers:</strong> {{ dasha.interpretation or 'No Dasha interpretation is available.' }}{% for period in (event.period_links or [])[:2] %} {{ period.lord }} level {{ period.level }}, {{ period.start_date }} to {{ period.end_date }}.{% if period.rules_event_houses %} D1 event-house link: {{ period.rules_event_houses|join(', ') }}.{% endif %}{% if period.d10_crosscheck.status %} D10: {{ period.d10_crosscheck.status }}.{% endif %}{% endfor %}</p>
+        <p><strong>Calculated transits:</strong> {% if transit.windows %}{{ transit.windows|length }} relevant transit window(s); {% for window in transit.windows[:2] %}{{ window.transit_body }} {{ window.relation }} {{ window.target }}, {{ window.start_date }} to {{ window.end_date }}{% if not loop.last %}; {% endif %}{% endfor %}.{% else %}{{ transit.reason or 'No relevant transit window was calculated.' }}{% endif %}</p>
+        <p><strong>Dasha/transit concurrence:</strong> {{ convergence.interpretation or 'Combined timing was not calculated.' }}{% for overlap in (convergence.windows or [])[:2] %} {{ overlap.start_date }} to {{ overlap.end_date }}: {{ overlap.dasha_lord }} Dasha overlaps {{ overlap.transit_body }} {{ overlap.transit_relation }} to {{ overlap.transit_target }}.{% endfor %}</p>
+        </article>
+        {% endfor %}
+      {% elif timing_aptitude.calculated_contacts %}
+        <article class="aptitude-assessment"><p><strong>Calculated contacts:</strong> {% for contact in timing_aptitude.calculated_contacts[:3] %}{{ contact.planet_or_point or contact.technique }}{% if contact.start_date %}, {{ contact.start_date }} to {{ contact.end_date }}{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}. These are single-technique contacts; combined Dasha/transit concurrence is unavailable for this method.</p></article>
+      {% else %}<article class="aptitude-assessment"><p>No calculated opportunity window is available for the selected period. No generic action plan is substituted for astrology timing.</p></article>{% endif %}
+    <p class="aptitude-rule-note"><strong>Calculation methods:</strong> {{ timing_aptitude.calculation_methods.event_timing_version or timing_aptitude.calculation_methods.timing_method_id or 'No timing method available' }}{% if timing_aptitude.calculation_methods.dasha %} | {{ timing_aptitude.calculation_methods.dasha.version }} Vimshottari{% endif %}{% if timing_aptitude.calculation_methods.transit %} | {{ timing_aptitude.calculation_methods.transit.version }} Saturn/Jupiter transits{% endif %}</p>
+    <div class="page-note"><strong>Fact boundary:</strong> {{ aptitude.fact_boundary.chart_facts }} {{ aptitude.fact_boundary.professional_context }} {{ aptitude.fact_boundary.real_world_assessment }} {{ aptitude.fact_boundary.interpretation }}</div>
+    {% endif %}
+  </section>
+
+  <section class="report-page">
+    <header class="page-top"><div class="eyebrow">{{ '12 / METHODOLOGY, CALCULATION NOTES AND OPTIONAL PRACTICES' if r.is_vedic else '12 &#8212; METHODOLOGY, CALCULATION NOTES AND OPTIONAL PRACTICES' }}</div><h1>Methodology, Calculation Notes and Optional Practices</h1><p class="deck">Chart positions and calculation conventions used as the evidence base for this reading.</p></header>
+    <div class="grid-2 appendix-cards">
+      <div class="card"><div class="label">Birth information</div><p><strong>Name:</strong> {{ r.display_name or vm.header.name or 'Not provided' }}</p><p><strong>Date and time:</strong> {{ r.birth_date_display or r.birth_details.date or 'Not provided' }} | {% if r.birth_details.time_known %}{{ r.birth_time_display or r.birth_details.time or 'Not provided' }}{% else %}Marked unknown{% endif %}</p><p><strong>Place / timezone:</strong> {{ r.birth_details.place_label or 'Not provided' }} | {{ r.birth_details.timezone or 'Not provided' }}</p><p><strong>Clock-time accuracy:</strong> {{ {'verified':'Marked verified by caller','approximate':'Marked approximate by caller','unknown':'Not specified'}.get(r.birth_details.birth_time_precision, 'Not specified') }}{% if r.birth_time_sensitivity.status %}. {{ r.birth_time_sensitivity.reason }}{% endif %}{% if r.birth_details.birth_time_uncertainty_minutes is not none %} (±{{ r.birth_details.birth_time_uncertainty_minutes }} minutes).{% endif %}</p></div>
+      <div class="card"><div class="label">Calculation settings</div><p><strong>Chart:</strong> {{ r.calculation.system|capitalize }} / {{ r.calculation.zodiac|capitalize }} zodiac</p><p><strong>Houses:</strong> {{ r.house_system_display or r.calculation.house_system or 'Not provided' }}</p>{% if r.calculation.ayanamsha_used %}<p><strong>Ayanamsha:</strong> {{ r.calculation.ayanamsha_used }}</p>{% endif %}{% if r.calculation.divisional_chart_version %}<p><strong>Divisional chart method:</strong> {{ r.calculation.divisional_chart_version }}</p><p><strong>Career cross-check rules:</strong> {{ r.calculation.divisional_career_rule_version }}</p>{% endif %}<p><strong>Ephemeris:</strong> {% if r.calculation.backend == 'swieph' %}Swiss Ephemeris{% elif r.calculation.backend == 'moshier' %}Moshier{% else %}{{ r.calculation.backend or 'Not specified' }}{% endif %}</p>{% if r.birth_details.lat is not none and r.birth_details.lon is not none %}<p><strong>Coordinates:</strong> {{ r.birth_details.lat }}, {{ r.birth_details.lon }}</p>{% endif %}</div>
+    </div>
+    {% set divisional = r.divisional_charts or {} %}
+    {% if r.planetary_positions and divisional.status != 'calculated' %}<h2>Planetary positions and chart points</h2>
+    <table class="planet-table"><thead><tr><th scope="col">Glyph</th><th scope="col">Body / point</th><th scope="col">{{ r.calculation.zodiac|capitalize }} position</th><th scope="col">House</th><th scope="col">Motion</th></tr></thead><tbody>
+      {% for item in r.planetary_positions %}<tr><td>{% if item.glyph %}<span class="astro-glyph {% if item.is_chart_point %}point{% else %}planet{% endif %}" style="font-family:{{ item.glyph_font }}">{{ item.glyph }}</span>{% endif %}</td><td><strong>{{ item.name }}</strong>{% if item.is_chart_point %} | chart point{% endif %}</td><td>{{ item.sign }} {{ item.degree }}</td><td>{% if item.house %}{{ item.house }}{% else %}Not shown{% endif %}</td><td>{% if item.retro %}Retrograde{% else %}Direct{% endif %}</td></tr>{% endfor %}
+    </tbody></table>{% endif %}
+    {% if divisional.status == 'calculated' %}
+    <h2>Jyotisha divisional positions</h2>
+    <p class="small">This table covers the nine Jyotisha grahas; other calculated bodies remain in Section 01. D9 uses the classical movable/fixed/dual-sign Navamsa sequence; D10 uses odd signs from themselves and even signs from the ninth. D1 retains the selected house system; D9/D10 use whole-sign houses. Positions use the configured sidereal zodiac and ayanamsha. These are selected chart factors, not a complete classical yoga assessment.</p>
+    <table class="varga-table"><thead><tr><th scope="col">Graha / point</th><th scope="col">D1 Rashi</th><th scope="col">D9 Navamsa</th><th scope="col">D10 Dashamsa</th></tr></thead><tbody>
+      {% for body in (divisional.charts.d1.placements or []) %}
+      {% set d9_body = (divisional.charts.d9.placements|selectattr('name', 'equalto', body.name)|first) %}
+      {% set d10_body = (divisional.charts.d10.placements|selectattr('name', 'equalto', body.name)|first) %}
+      <tr><td><strong>{{ body.name }}</strong></td><td>{{ body.sign }} {{ '%0.2f'|format(body.degree_within_sign) }}°{% if body.house %} | House {{ body.house }}{% endif %}</td><td>{% if d9_body %}{{ d9_body.sign }} {{ '%0.2f'|format(d9_body.degree_within_sign) }}°{% if d9_body.house %} | House {{ d9_body.house }}{% endif %}{% else %}Not available{% endif %}</td><td>{% if d10_body %}{{ d10_body.sign }} {{ '%0.2f'|format(d10_body.degree_within_sign) }}°{% if d10_body.house %} | House {{ d10_body.house }}{% endif %}{% else %}Not available{% endif %}</td></tr>
+      {% endfor %}
+    </tbody></table>
+    <p class="small"><strong>Birth-time sensitivity:</strong> {{ r.birth_time_sensitivity.reason or 'Not evaluated.' }}{% if r.birth_time_sensitivity.uncertainty_minutes is not none %} (±{{ r.birth_time_sensitivity.uncertainty_minutes }} minutes; {{ r.birth_time_sensitivity.sample_count }} samples){% endif %}</p>
+    {% endif %}
+    {% if r.astrological_condition_context.jyotisha_calculated %}
+    <h2>Calculated Jyotisha planet conditions</h2>
+    <p class="small">These values add chart context to the astrology sections. They do not create career matches, obstacles, or a success score.</p>
+    <table class="condition-table"><thead><tr><th scope="col">Planet and placement</th><th scope="col">Sign condition</th><th scope="col">Combustion, motion and Avastha</th><th scope="col">House rulership</th><th scope="col">Other calculated context</th></tr></thead><tbody>
+      {% for item in r.astrological_condition_context.planet_condition_table %}
+    <tr><td><strong>{{ item.planet }}</strong>{% if item.calculated_position.sign %}<br>{{ item.calculated_position.sign }}{% if item.calculated_position.house %} | House {{ item.calculated_position.house }}{% endif %}{% endif %}</td><td>{{ item.sign_condition_label }}{% set dispositor_relation = item.sign_condition.get('relationship_to_sign_dispositor') or {} %}{% if dispositor_relation.get('compound') %}<br>{{ dispositor_relation.compound|replace('_', ' ') }} to sign ruler{% endif %}</td><td>{{ item.combustion_label }}{% if item.retrograde is not none %}<br>{% if item.retrograde %}Retrograde{% else %}Direct{% endif %}{% endif %}{% if item.avastha_label %}<br>{{ item.avastha_label }}{% endif %}</td><td>{% if item.functional_lordship.houses_ruled %}Rules {{ item.functional_lordship.houses_ruled|join(', ') }}{% else %}{{ item.functional_lordship.status|default('not assessed')|replace('_', ' ') }}{% endif %}<br>Beneficence not assessed</td><td>{% if item.shadbala_components_label %}<strong>Partial Shadbala:</strong> {{ item.shadbala_components_label }}<br>{% endif %}{% if item.ashtakavarga_label %}<strong>Ashtakavarga:</strong> {{ item.ashtakavarga_label }}<br>{% endif %}Graha Yuddha: {{ item.graha_yuddha_label }}</td></tr>
+      {% endfor %}
+    </tbody></table>
+    {% set jyotisha = r.astrological_condition_context.jyotisha_assessments or {} %}
+    {% if jyotisha.graha_yuddha_contacts %}<p class="small"><strong>Graha Yuddha contacts:</strong> {% for item in jyotisha.graha_yuddha_contacts %}{{ item.planets|join('–') }} ({{ '%0.2f'|format(item.longitude_separation_degrees|float) }}° apart; winner not assessed){% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+    {% if jyotisha.node_aspect_method %}<p class="small"><strong>Rahu/Ketu method:</strong> {{ jyotisha.node_aspect_method.rule }} Intrinsic node dignity is not assigned; the calculated sign dispositor is shown separately.</p>{% endif %}
+    {% if jyotisha.node_graha_drishti %}<p class="small"><strong>Calculated node sign-aspects:</strong> {% for item in jyotisha.node_graha_drishti[:6] %}{{ item.source_planet }} {{ item.strength_label|replace('_', ' ') }} aspect to {{ item.target_planet }}{% if not loop.last %}; {% endif %}{% endfor %}{% if jyotisha.node_graha_drishti|length > 6 %}; {{ jyotisha.node_graha_drishti|length - 6 }} more in calculation record{% endif %}.</p>{% endif %}
+    <p class="small">Full Shadbala, degree-sensitive Drishti Bala, Graha Yuddha winner, other Avastha systems, and functional beneficence are not calculated by this version. Missing measures are unavailable, not negative.</p>
+    {% endif %}
+    {% if career_yogas.status and career_yogas.status != 'not_applicable' %}
+    <h2>Versioned D1 career-yoga assessment</h2>
+    <p class="small">Rule set {{ career_yogas.version }}. Statuses describe whether each configured symbolic condition was met, partly met, not met, or could not be assessed. A “not formed” result is not a career disqualification. D9/D10 are not used to confirm or cancel these D1 rules.</p>
+    <table class="yoga-table"><thead><tr><th scope="col">Combination</th><th scope="col">Check</th><th scope="col">Calculated evidence</th><th scope="col">Conditions not met / limits</th></tr></thead><tbody>
+      {% for item in career_yogas.records or [] %}
+      <tr><td><strong>{{ item.title }}</strong><br><span class="muted">{{ item.category|replace('_', ' ')|title }}</span></td>
+        <td>{{ item.status_label }}</td>
+        <td>{{ item.summary }}{% if item.evidence %}<br><strong>Evidence:</strong> {% for evidence in item.evidence[:3] %}{{ evidence.label }}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}</td>
+        <td>{% if item.unmet_conditions %}{{ item.unmet_conditions|join('; ') }}{% elif item.required_conditions %}Checked: {{ item.checked_conditions|join('; ') or 'No unmet condition recorded' }}{% else %}Not applicable under this chart method{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody></table>
+    {% for ref_id, reference in (career_yogas.reference_library.source_references or {})|dictsort %}<p class="small">{{ reference.title }}{% if reference.url %} — <a href="{{ reference.url }}">source</a>{% endif %}</p>{% endfor %}
+    <p class="small">The method checks only the listed rule variants. Formation does not assess complete planetary strength, functional beneficence, full yoga results, or a promised event.</p>
+    {% endif %}
+    {% if r.aspects %}<h2>Selected natal aspects and supplied orbs</h2><p class="small">The four selected relationships and their supplied orbs are interpreted in section 03.</p>{% endif %}
+    {% if r.is_vedic and vedic_monthly_label_rows %}
+    <h2 class="timing-reference-heading">Monthly transit-label calculations</h2>
+    <p class="small">Section 09 summarizes each month for easier reading. This reference retains the daily counts, data status and rule reason behind each label.</p>
+    <table class="matrix vedic-label-check-table"><thead><tr><th scope="col">Month / dates</th><th scope="col">Label</th><th scope="col">Data status</th><th scope="col">Daily transit counts</th><th scope="col">Rule note</th></tr></thead><tbody>
+      {% for item in vedic_monthly_label_rows %}<tr><td>{{ item.month }}</td><td>{{ item.label }}</td><td>{{ item.data_status }}</td><td>{{ item.daily_counts }}</td><td>{{ item.reason }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% endif %}
+    {% if r.is_vedic and vedic_monthly_reference_rows %}
+    <h2 class="timing-reference-heading">Detailed monthly Vimshottari, transit and topic-window calculations</h2>
+    <p class="small">These rows list the calculated Dasha periods, sidereal transit contacts and topic-window outcomes. They are technical evidence for the concise month-by-month interpretation in Section 09.</p>
+    <table class="matrix timing-reference-table"><thead><tr><th scope="col">Method</th><th scope="col">Date window</th><th scope="col">Calculated factor</th><th scope="col">Chart link / rule outcome</th></tr></thead><tbody>
+      {% for item in vedic_monthly_reference_rows %}<tr><td>{{ item.method }}</td><td>{{ item.date_window }}</td><td>{{ item.contact }}</td><td>{{ item.chart_link }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% endif %}
+    <div class="callout"><div class="label">Method and limits</div><p>The vocational reading emphasizes the 10th house and ruler; the Midheaven is a separate angle. Other houses are used only when birth-time data supports them. Aspect labels and orbs come from the calculated chart.</p>{% if r.calculation.method_notes %}<ul>{% for note in r.calculation.method_notes[:2] %}<li>{{ note }}</li>{% endfor %}</ul>{% endif %}<p><strong>Professional context:</strong> {% if r.professional_context %}{{ r.professional_context|join('; ') }}{% else %}No career profile was supplied; practical suggestions are exploratory.{% endif %}</p><p>{{ r.scientific_statement }}</p><p>No salary, promotion, job offer, business outcome or relocation outcome is forecast.</p></div>
+  </section>
+  {% endif %}
+  </main>
+</body>
+</html>

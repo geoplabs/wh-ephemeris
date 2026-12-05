@@ -1,0 +1,40 @@
+{
+  "version": "1.0",
+  "typography": {
+    "chart_table_header_pt": 8.0,
+    "chart_placement_body_pt": 8.0,
+    "chart_aspect_body_pt": 8.0,
+    "chart_activation_body_pt": 8.1,
+    "chart_table_leading_pt": 9.7,
+    "house_heading_pt": 8.4,
+    "house_active_pt": 7.5,
+    "house_theme_pt": 8.0,
+    "house_body_pt": 7.8,
+    "house_leading_pt": 9.3,
+    "planner_table_header_pt": 8.0,
+    "planner_table_body_pt": 8.0,
+    "planner_table_leading_pt": 9.6
+  },
+  "spacing": {
+    "table_cell_padding_x_pt": 4.6,
+    "table_cell_padding_y_pt": 3.1,
+    "house_column_gap_pt": 10.0,
+    "house_card_horizontal_padding_pt": 7.1,
+    "house_card_vertical_gap_pt": 5.0,
+    "planner_table_padding_x_pt": 3.8,
+    "planner_table_padding_y_pt": 3.0,
+    "monthly_story_heading_to_content_pt": 20.0,
+    "monthly_story_section_gap_pt": 10.0,
+    "monthly_story_card_gap_pt": 8.0,
+    "monthly_story_compact_heading_to_content_pt": 14.7,
+    "monthly_story_compact_section_gap_pt": 5.7,
+    "monthly_story_compact_card_gap_pt": 5.7,
+    "monthly_story_bottom_limit_pt": 56.7,
+    "monthly_story_target_bottom_space_pt": 12.0,
+    "monthly_story_max_extra_gap_pt": 12.0
+  },
+  "quality": {
+    "small_text_warning_pt": 7.0,
+    "page_bounds_tolerance_pt": 1.0
+  }
+}

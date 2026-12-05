@@ -1,0 +1,650 @@
+<style>
+  .inference-card, .reader-block { padding:12px 14px; margin:0 0 10px; border:1px solid #d8dde0; background:#f8f7f4; page-break-inside:avoid; break-inside:avoid; }
+  .vocational-context { padding:7pt 10pt; margin-bottom:4pt; page-break-inside:auto; break-inside:auto; }
+  .vocational-context ul { margin:1pt 0 0; }
+  .vocational-context li { margin-bottom:1pt; font-size:9.5pt; line-height:1.24; }
+  .matrix tr { page-break-inside:avoid; break-inside:avoid; }
+  .inference-card h2, .reader-block h2 { margin:0 0 7px; }
+  .inference-card p, .reader-block p { margin:5px 0; }
+  .inference-reading { page-break-after:auto; break-after:auto; }
+  .inference-reading .page-top { page-break-after:avoid; break-after:avoid; }
+  .story-paragraph { font-size:11pt; line-height:1.44; margin:0 0 11px; }
+  .section06-topic { margin:10px 0 12px; }
+  .section06-link-note { margin:0 0 10px; padding:7px 9px; border-left:3px solid #315B77; color:#46515D; background:#EEF1F3; font-size:8.5pt; line-height:1.35; }
+  .section06-topic > h2 { margin:0 0 7px; padding:6px 8px; color:#315B77; background:#EAF0F4; font-size:9pt; }
+  .section06-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; align-items:start; }
+  .section06-card { padding:8px 9px; border:1px solid #D8DDE0; border-left:3px solid #315B77; background:#F8F7F4; break-inside:avoid; page-break-inside:avoid; }
+  .section06-card-head { display:flex; justify-content:space-between; gap:8px; margin:-1px 0 7px; padding:4px 5px; color:#315B77; background:#EAF0F4; font-size:7.5pt; font-weight:700; }
+  .section06-card .section06-lead { margin:0 0 4px; color:#172A43; font-size:9.2pt; line-height:1.3; font-weight:700; }
+  .section06-card p { margin:0; font-size:9pt; line-height:1.36; }
+  .month-label { display:block; font-weight:700; margin:2px 0 7px; padding:4px 6px; }
+  .month-positive,.month-supportive { color:#20573A; background:#E6F1EB; }
+  .month-neutral,.month-mixed { color:#274C70; background:#E8EEF4; }
+  .month-negative { color:#8D2727; background:#F4E7E7; }
+  .month-demanding { color:#854D0E; background:#FEF3C7; }
+  .month-emphasis_only,.month-no_clear_signal { color:#46515D; background:#ECEDEF; }
+  .month-unavailable { color:#46515D; background:#ECEDEF; }
+  .analysis-heading { display:flex; align-items:center; gap:8px; margin:12px 0 5px; padding:5px 8px; border:1px solid #D8DDE0; background:#EAF0F4; break-after:avoid; }
+  .analysis-heading > span { display:inline-block; min-width:34px; padding:4px 5px; color:#fff; background:#C53030; font-size:8pt; font-weight:700; text-align:center; }
+  .analysis-heading h2 { margin:0; color:#315B77; font-size:11pt; }
+  .analysis-subsection { margin:0 0 12px; }
+  .analysis-new-page { break-before:page; page-break-before:always; }
+  .matrix.analysis-table { font-size:8.2pt !important; line-height:1.12; }
+  .matrix.analysis-table th,.matrix.analysis-table td { padding:2.6pt 3pt; font-size:8.1pt; line-height:1.12; }
+  .matrix.analysis-table th { font-size:7.8pt; }
+  .matrix.analysis-table th:nth-child(1),.matrix.analysis-table td:nth-child(1) { width:53%; }
+  .matrix.analysis-table th:nth-child(2),.matrix.analysis-table td:nth-child(2) { width:16%; }
+  .matrix.analysis-table th:nth-child(3),.matrix.analysis-table td:nth-child(3) { width:31%; }
+  .matrix.timing-reference-table { font-size:9pt !important; line-height:1.18; }
+  .matrix.timing-reference-table th,.matrix.timing-reference-table td { padding:4pt 3pt; font-size:9pt; line-height:1.18; }
+  .matrix.timing-reference-table th { font-size:8.4pt; }
+  .matrix.timing-reference-table th:nth-child(1),.matrix.timing-reference-table td:nth-child(1) { width:13%; }
+  .matrix.timing-reference-table th:nth-child(2),.matrix.timing-reference-table td:nth-child(2) { width:17%; }
+  .matrix.timing-reference-table th:nth-child(3),.matrix.timing-reference-table td:nth-child(3) { width:36%; }
+  .matrix.timing-reference-table th:nth-child(4),.matrix.timing-reference-table td:nth-child(4) { width:34%; }
+  .matrix.timing-reference-table tbody tr:nth-child(even) { background:#FBFAF7; }
+  .matrix.timing-reference-table thead { display:table-header-group; }
+  .matrix.monthly-summary-table { font-size:8.8pt !important; line-height:1.2; }
+  .matrix.monthly-summary-table th,.matrix.monthly-summary-table td { padding:5pt 5pt; font-size:8.6pt; line-height:1.2; vertical-align:top; }
+  .matrix.monthly-summary-table th:nth-child(1),.matrix.monthly-summary-table td:nth-child(1) { width:19%; }
+  .matrix.monthly-summary-table th:nth-child(2),.matrix.monthly-summary-table td:nth-child(2) { width:45%; }
+  .matrix.monthly-summary-table th:nth-child(3),.matrix.monthly-summary-table td:nth-child(3) { width:36%; }
+  .monthly-summary-table .month-label { display:inline-block; margin:4pt 0 0; padding:3pt 5pt; font-weight:700; }
+  .monthly-summary-table .topic-status { margin:2pt 0 5pt; }
+  .matrix.vedic-label-check-table { font-size:8.1pt !important; line-height:1.13; }
+  .matrix.vedic-label-check-table th,.matrix.vedic-label-check-table td { padding:3.5pt 3pt; font-size:8pt; line-height:1.13; vertical-align:top; }
+  .matrix.vedic-label-check-table th:nth-child(1),.matrix.vedic-label-check-table td:nth-child(1) { width:19%; }
+  .matrix.vedic-label-check-table th:nth-child(2),.matrix.vedic-label-check-table td:nth-child(2) { width:12%; }
+  .matrix.vedic-label-check-table th:nth-child(3),.matrix.vedic-label-check-table td:nth-child(3) { width:12%; }
+  .matrix.vedic-label-check-table th:nth-child(4),.matrix.vedic-label-check-table td:nth-child(4) { width:23%; }
+  .matrix.vedic-label-check-table th:nth-child(5),.matrix.vedic-label-check-table td:nth-child(5) { width:34%; }
+  .timing-reference-heading { color:#C53030; font-family:Inter,Arial,sans-serif; font-size:9pt; font-weight:700; letter-spacing:.35pt; margin:8pt 0 3pt; text-transform:uppercase; }
+  .professional-identity-page .inference-card p,.professional-identity-page .reader-block p { margin:2pt 0 !important; font-size:9.2pt; line-height:1.13; }
+  .analysis-card,.analysis-llm { margin:5px 0; padding:8px 10px; border:1px solid #D8DDE0; border-left:3px solid #315B77; background:#F8F7F4; break-inside:avoid; }
+  .analysis-card h3,.analysis-llm h3 { margin:0 0 4px; color:#315B77; font-size:9pt; }
+  .analysis-card p,.analysis-llm p { margin:3px 0; font-size:9pt; }
+  .analysis-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+  .vedic-subsection { margin:10px 0 15px; }
+  .vedic-subsection-new-page { break-before:page; page-break-before:always; }
+  .vedic-subsection-heading { display:flex; align-items:center; gap:8px; margin:0 0 6px; padding:5px 7px; background:#EAF0F4; break-after:avoid; }
+  .vedic-subsection-heading > span { min-width:30px; padding:4px 5px; color:#fff; background:#315B77; font-size:8pt; font-weight:700; text-align:center; }
+  .vedic-subsection-heading h2 { margin:0; color:#172A43; font-size:10pt; }
+  .vedic-analysis-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; align-items:start; }
+  .vedic-analysis-card { margin:0; padding:8px 9px; border-left:3px solid #315B77; }
+  .vedic-condition-table { font-size:8.5pt !important; line-height:1.25; }
+  .vedic-condition-table th,.vedic-condition-table td { padding:4pt; font-size:8.3pt; line-height:1.25; }
+  .vedic-condition-table th { background:#EAF0F4; color:#315B77; }
+  .vedic-warning { padding:7px 9px; margin:7px 0; border-left:3px solid #C53030; background:#F8F0EF; }
+  .vedic-summary-block { padding:8px 10px; margin:7px 0; border:1px solid #D8DDE0; background:#F8F7F4; }
+  .vedic-summary-block h3 { margin:0 0 4px; color:#315B77; font-size:9pt; }
+  .pathway-card { margin:7px 0; padding:8px 10px; border:1px solid #D8DDE0; border-left:3px solid #315B77; background:#F8F7F4; break-inside:avoid; }
+  .pathway-card h3 { margin:0 0 5px; color:#315B77; }
+  .vedic-path-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; align-items:start; }
+  .vedic-path-card { padding:8px 10px; border:1px solid #D8DDE0; border-left:3px solid #315B77; background:#F8F7F4; break-inside:avoid; page-break-inside:avoid; }
+  .vedic-path-card h3 { margin:0 0 5px; color:#315B77; font-size:10pt; }
+  .vedic-path-card p { margin:3px 0; font-size:9pt; line-height:1.3; }
+  .preferred-path-evidence { margin:7px 0 10px; padding:8px 10px; border-left:3px solid #C53030; background:#EAF0F4; break-inside:avoid; page-break-inside:avoid; }
+  .preferred-path-evidence p { margin:3px 0; }
+  .promotion-objective-evidence { margin:7px 0 10px; padding:8px 10px; border-left:3px solid #C53030; background:#EAF0F4; break-inside:auto; page-break-inside:auto; }
+  .promotion-objective-evidence .reader-block { break-inside:avoid; page-break-inside:avoid; }
+  .promotion-objective-timing { margin:7px 0 10px; padding:8px 10px; border-left:3px solid #C53030; background:#EAF0F4; break-inside:avoid; page-break-inside:avoid; }
+  .promotion-objective-timing p { margin:3px 0; }
+  .promotion-timing-window { margin:4px 0; padding:5px 7px; background:#F8F7F4; border:1px solid #D8DDE0; }
+  .promotion-timing-status { color:#315B77; font-weight:700; }
+  .vedic-work-topic { margin:9px 0 12px; break-inside:avoid; page-break-inside:avoid; }
+  .vedic-work-topic h2 { margin:0 0 6px; color:#172A43; font-size:14pt; }
+  .house-relationship-panel { margin:5px 0 7px; padding:7px 9px; border-left:3px solid #315B77; background:#EAF0F4; }
+  .house-relationship-panel ul { margin:4px 0 0; padding-left:17px; }
+  .house-relationship-panel li { margin:2px 0; }
+  .vedic-work-card { margin:5px 0; padding:7px 9px; background:#F8F7F4; }
+  .work-practical-check { margin:5px 0; padding:6px 9px; border:1px solid #D8DDE0; }
+  .monthly-story-card { margin:4px 0; padding:6px 8px; border:1px solid #D8DDE0; background:#F8F7F4; break-inside:avoid; page-break-inside:avoid; }
+  .monthly-story-card p { margin:3px 0; font-size:9pt; line-height:1.32; }
+  .monthly-story-head { display:flex; justify-content:space-between; align-items:center; gap:8px; color:#172A43; font-size:9pt; }
+  .monthly-story-head .month-label { margin:0; }
+</style>
+<section class="report-page">
+  <header class="page-top"><div class="eyebrow">02B / Chart reference</div><h1>Birth-chart positions</h1><p class="deck">These are the positions used in the story. A house ruler is the planet assigned to the sign at that house's starting point.</p></header>
+  <table class="matrix"><thead><tr><th>Body</th><th>Sign</th><th>Degree</th><th>House</th><th>Motion</th></tr></thead><tbody>
+  {% for body in r.planetary_positions %}<tr><td>{{ body.name }}</td><td>{{ body.sign }}</td><td>{{ body.degree }}</td><td>{{ body.house or 'Unavailable' }}</td><td>{{ 'Retrograde' if body.retro else 'Direct' }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% if r.divisional_charts.status == 'calculated' %}
+  <h2>D9 and D10 chart reference</h2><table class="matrix"><thead><tr><th>Planet</th><th>D9</th><th>D10</th></tr></thead><tbody>
+  {% for body in r.divisional_charts.charts.d9.placements %}{% set d10 = r.divisional_charts.charts.d10.placements|selectattr('name', 'equalto', body.name)|first %}<tr><td>{{ body.name }}</td><td>{{ body.sign }}{% if body.house %}, house {{ body.house }}{% endif %}{% if body.near_division_boundary %} (boundary sensitive){% endif %}</td><td>{% if d10 %}{{ d10.sign }}{% if d10.house %}, house {{ d10.house }}{% endif %}{% if d10.near_division_boundary %} (boundary sensitive){% endif %}{% else %}Unavailable{% endif %}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+</section>
+{% if r.career_story and vm.career_chart.aspects %}
+<section class="report-page">
+  <header class="page-top"><div class="eyebrow">02C / Chart reference</div><h1>Planet links: the reference table</h1><p class="deck">An aspect is an angle between two chart positions. The story explains how each link affects the reading.</p></header>
+  <table class="matrix"><thead><tr><th>Calculated contact</th><th>Orb</th><th>Natal phase</th></tr></thead><tbody>
+  {% for aspect in vm.career_chart.aspects + r.career_story.angle_aspects %}<tr><td>{{ aspect.p1 }} {{ aspect.type }} {{ aspect.p2 }}</td><td>{{ '%.2f'|format(aspect.orb) }} deg</td><td>{{ 'Unclassified' if aspect.applying is none else 'Applying' if aspect.applying else 'Separating' }}</td></tr>{% endfor %}
+  </tbody></table>
+  <p class="small">Orb means the gap from an exact aspect. Applying means the gap was getting smaller at birth; separating means it was getting larger. These terms do not date a future event. Unclassified means the motion was not calculated for that link.</p>
+</section>
+{% endif %}
+{% if r.reader_content %}
+{% set fields = r.reader_content.fields %}
+<section class="report-page">
+  <header class="page-top"><div class="eyebrow">{{ '03 — CAREER APTITUDE AND PROMISING PROFESSIONAL FIELDS' if not r.is_vedic else '02D / Career aptitude' }}</div><h1>{{ fields.title }}</h1><p class="deck">{{ fields.intro }}</p></header>
+  {% if fields.vocational_context %}
+  {% set context = fields.vocational_context %}
+  <article class="reader-block vocational-context">
+    <h2>{{ context.title }}</h2>
+    <p>{{ context.llm_interpretation or context.interpretation }}</p>
+    {% if context.factors %}
+    <h3>Calculated career factors</h3>
+    <ul>{% for factor in context.factors %}<li><strong>{{ factor.label }}</strong> — {{ factor.context }}</li>{% endfor %}</ul>
+    <p class="small">These factors describe general vocational context. Each field below is assessed through its own selected support and tension rules.</p>
+    {% endif %}
+  </article>
+  {% endif %}
+  {% if fields.ambition_guidance %}
+  {% set ambition = fields.ambition_guidance %}
+  <article class="reader-block ambition-guidance">
+    <h2>{{ ambition.title }}</h2>
+    <p>{{ ambition.aim }}</p>
+    {% if ambition.experience_basis %}<h3>Experience you reported</h3><ul>{% for item in ambition.experience_basis %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+    {% if ambition.opportunities %}<h3>Practical possibilities to investigate</h3><ul>{% for item in ambition.opportunities %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+    <p>{{ ambition.note }}</p>
+  </article>
+  {% endif %}
+  {% if fields.vocational_context %}
+  {% for card in fields.cards %}
+  <article class="reader-block career-field-card">
+    <h2>{{ card.title }}</h2>
+    <p>{{ card.llm_interpretation or card.paragraphs[0] }}</p>
+    <h3>Supporting chart factors</h3>
+    {% if card.supporting_factors %}
+    <ul>{% for factor in card.supporting_factors %}<li><strong>{{ factor.title }}</strong>{% if factor.status == 'partial' %} (partial match){% endif %}: {{ factor.evidence_labels|join('; ') }}</li>{% endfor %}</ul>
+    <p>{{ card.llm_support_interpretation or card.support_interpretation }}</p>
+    {% else %}<p>{{ card.paragraphs[1] }}</p><p>{{ card.support_interpretation }}</p>{% endif %}
+    <p>{{ card.paragraphs[2] }}</p>
+    <h3>Qualifying or conflicting factors</h3>
+    {% if card.conflicting_factors %}
+    <ul>{% for factor in card.conflicting_factors %}<li><strong>{{ factor.title }}</strong>{% if factor.status == 'partial' %} (partial match){% endif %}: {{ factor.evidence_labels|join('; ') }}</li>{% endfor %}</ul>
+    <p>{{ card.llm_conflict_interpretation or card.conflict_interpretation }}</p>
+    {% else %}<p>{{ card.paragraphs[3] }}</p><p>{{ card.conflict_interpretation }}</p>{% endif %}
+  </article>
+  {% endfor %}
+  {% else %}
+  {% for card in fields.cards %}<article class="reader-block"><h2>{{ card.title }}</h2>{% for text in card.paragraphs %}<p>{{ text }}</p>{% endfor %}</article>{% endfor %}
+  {% endif %}
+  {% if fields.secondary_fields %}<p class="small">Additional fields with some support: {{ fields.secondary_fields|join('; ') }}.</p>{% endif %}
+  {% if fields.exploration_guidance %}
+  {% set guidance = fields.exploration_guidance %}
+  <article class="reader-block exploration-guidance">
+    <h2>{{ guidance.title }}</h2><p>{{ guidance.note }}</p>
+    {% if guidance.themes %}<h3>Strongest transferable work themes</h3><ul>{% for theme in guidance.themes %}<li>{{ theme }}</li>{% endfor %}</ul>{% endif %}
+    {% if guidance.role_families %}<h3>Possible role families to investigate</h3><ul>{% for item in guidance.role_families %}<li><strong>{{ item.title }}</strong>: {{ item.text }}</li>{% endfor %}</ul>{% endif %}
+  </article>
+  {% endif %}
+  {% if fields.empty_note and not fields.exploration_guidance %}<p>{{ fields.empty_note }}</p>{% endif %}
+</section>
+{% endif %}
+{% for section in inference_sections %}
+{% if r.is_vedic or section.group not in ['nodes', 'chiron', 'integration'] %}
+{% if not r.is_vedic and section.id == '05' %}{% include 'career_western_planetary_analysis.html.j2' %}{% endif %}
+<section class="report-page inference-reading{% if not r.is_vedic and section.id in ['03', '03A', '03B'] %} professional-identity-page{% endif %}">
+  {% if not r.is_vedic and section.id == '03' %}
+  <header class="page-top"><div class="eyebrow">04 — PROFESSIONAL IDENTITY, STRENGTHS AND WORKING STYLE</div><h1>Professional Identity, Strengths and Working Style</h1><p class="deck">{{ section.deck }}</p></header>
+  {% elif not r.is_vedic and section.id in ['03A', '03B'] %}
+  <header class="page-top"><div class="eyebrow">04 — PROFESSIONAL IDENTITY, STRENGTHS AND WORKING STYLE</div><h2>{{ section.title }}</h2><p class="deck">{{ section.deck }}</p></header>
+  {% elif not r.is_vedic and section.id == '05' %}
+  <header class="page-top"><div class="eyebrow">06 — CAREER PATHS, LEADERSHIP AND PROFESSIONAL GROWTH</div><h1>Career Paths, Leadership and Professional Growth</h1><p class="deck">{{ section.deck }}</p></header>
+  {% elif not r.is_vedic and section.id == '06' %}
+  <header class="page-top"><div class="eyebrow">07 — WORK ENVIRONMENT, EARNINGS, RELATIONSHIPS AND MOBILITY</div><h1>Work Environment, Earnings, Relationships and Mobility</h1><p class="deck">{{ section.deck }}</p></header>
+  {% elif r.is_vedic and section.id == '05' %}
+  <header class="page-top"><div class="eyebrow">05 / PLANETARY RELATIONSHIPS AND VEDIC-SPECIFIC ANALYSIS</div><h1>Planetary Relationships and Vedic-Specific Analysis</h1><p class="deck">{{ section.deck }}</p></header>
+  {% elif r.is_vedic and section.id == '06' %}
+  <header class="page-top"><div class="eyebrow">06 / CAREER PATHS, LEADERSHIP AND PROFESSIONAL GROWTH</div><h1>Career Paths, Leadership and Professional Growth</h1><p class="deck">{{ section.deck }}</p></header>
+  {% elif r.is_vedic and section.id == '07' %}
+  <header class="page-top"><div class="eyebrow">07 / WORK ENVIRONMENT, EARNINGS, RELATIONSHIPS AND MOBILITY</div><h1>Work Environment, Earnings, Relationships and Mobility</h1><p class="deck">{{ section.deck }}</p></header>
+  {% else %}
+  <header class="page-top"><div class="eyebrow">{{ section.id }} / Career interpretation</div><h1>{{ section.title }}</h1><p class="deck">{{ section.deck }}</p></header>
+  {% endif %}
+  {% if r.is_vedic and section.id == '07' %}
+    {% if not section.house_data_available %}<article class="house-relationship-panel"><div class="label">House placements not available</div><p>House-specific chart links are omitted because reliable birth-time house data is unavailable. The practical checks below remain useful for comparing real work options.</p></article>{% endif %}
+    {% for topic in section.topic_groups %}
+    <section class="vedic-work-topic">
+      <h2>{{ topic.title }}</h2>
+      {% if topic.house_context %}<article class="house-relationship-panel"><div class="label">Relevant house relationships</div><ul>{% for line in topic.house_context %}<li>{{ line }}</li>{% endfor %}</ul></article>{% endif %}
+      {% for card in topic.cards %}<article class="inference-card vedic-work-card">
+        <h3>{{ card.title }}</h3>
+        <p>{{ card.llm_interpretation or card.interpretation }}</p>
+        {% if card.llm_career_implication or card.career_implication %}<p><strong>Practical reading:</strong> {{ card.llm_career_implication or card.career_implication }}</p>{% endif %}
+        {% if card.watchpoint %}<p class="small"><strong>Keep in view:</strong> {{ card.watchpoint }}</p>{% endif %}
+        {% if card.basis %}<p class="small"><strong>Chart placements:</strong> {{ card.basis }}</p>{% endif %}
+      </article>{% endfor %}
+      {% if topic.practical_check %}<article class="work-practical-check"><div class="label">Practical check</div><p>{{ topic.practical_check }}</p></article>{% endif %}
+    </section>
+    {% endfor %}
+    <p class="small">These house links describe symbolic work themes. They do not establish salary, a job offer, a visa, relocation or business results.</p>
+  {% elif r.is_vedic and section.id == '06' %}
+    {% set direction = section.preferred_direction_evidence or {} %}
+    <article class="preferred-path-evidence">
+      <div class="label">{{ 'Chart evidence for your stated direction' if direction.preferred and direction.preferred != 'Not specified' else 'General chart context' }}</div>
+      <p><strong>{{ direction.preferred or 'Not specified' }}</strong></p>
+      {% if direction.summary %}<p>{{ direction.summary }}</p>{% endif %}
+      <p class="small">{{ direction.scope_note }}</p>
+      {% if promotion_objective_evidence %}
+      <p class="small">The factor cards below separate professional growth from leadership scope and recognition.</p>
+      <p class="small">These traditional comparisons do not measure readiness or predict promotion. An inconclusive result does not rule out the stated direction.</p>
+      {% else %}<div class="grid-2">
+        <div><h3>Supporting factors</h3>{% if direction.supporting %}<ul>{% for item in direction.supporting %}<li>{{ item }}</li>{% endfor %}</ul>{% elif direction.assessment_available %}<p>No selected supporting rule reached its match threshold for this direction.</p>{% else %}<p>A direction-specific chart comparison is unavailable.</p>{% endif %}</div>
+        <div><h3>Qualifying factors</h3>{% if direction.qualifying %}<ul>{% for item in direction.qualifying %}<li>{{ item }}</li>{% endfor %}</ul>{% elif direction.assessment_available %}<p>No selected qualifying factor reached its match threshold for this direction.</p>{% else %}<p>A direction-specific chart comparison is unavailable.</p>{% endif %}</div>
+      </div>
+      <p class="small">These selected traditional chart rules do not measure ability, job readiness, hiring prospects or business success. An inconclusive comparison does not rule out the stated direction.</p>
+      {% endif %}
+    </article>
+    {% if promotion_objective_evidence %}
+    <article class="promotion-objective-evidence">
+      <div class="label">How the chart rules relate to your promotion goal</div>
+      <p>Professional advancement is the direct comparison. Leadership and authority matter if the new role expands decision rights or accountability; recognition concerns visibility and credit, which are not the same as promotion.</p>
+      <div class="grid-2">
+      {% for item in promotion_objective_evidence.items %}<article class="reader-block">
+        <h3>{{ item.title }}</h3><p><strong>Symbolic result:</strong> {{ item.verdict }}</p>
+        <p>{{ item.relevance }}</p><p>{{ item.interpretation }}</p>
+        <p><strong>Supporting factors</strong></p>{% if item.supporting %}<ul>{% for factor in item.supporting %}<li>{{ factor }}</li>{% endfor %}</ul>{% elif item.category == 'insufficient_data' %}<p>A supporting assessment is unavailable from the chart data.</p>{% else %}<p>No prominent supporting factor was identified by these selected rules.</p>{% endif %}
+        <p><strong>Qualifying factors</strong></p>{% if item.qualifying %}<ul>{% for factor in item.qualifying %}<li>{{ factor }}</li>{% endfor %}</ul>{% elif item.category == 'insufficient_data' %}<p>A qualifying assessment is unavailable from the chart data.</p>{% else %}<p>No prominent qualifying factor was identified by these selected rules.</p>{% endif %}
+        {% if item.non_prominent %}<p class="small">Checked but not prominent is neutral; it is not evidence against promotion.</p>{% endif %}
+      </article>{% endfor %}
+      </div>
+      <p class="small">Compare the proposed change in scope, authority, accountability and visibility with the written role criteria. These symbolic assessments do not measure readiness or predict promotion; advancement can also follow a specialist path.</p>
+    </article>
+    {% endif %}
+    <h2>Compare four professional paths</h2>
+    <p class="small">The chart does not rank these work structures. Compare the stated direction with your experience, qualifications, available authority, support and financial constraints.</p>
+    <div class="vedic-path-grid">
+      {% for path in section.route_options %}<article class="vedic-path-card">
+        <h3>{{ path.title }}</h3>
+        <p><strong>Work focus:</strong> {{ path.focus }}</p>
+        <p><strong>Trade-off:</strong> {{ path.tradeoff }}</p>
+        <p><strong>Check:</strong> {{ path.check }}</p>
+      </article>{% endfor %}
+    </div>
+    {% if r.remedies %}<article class="reader-block"><h3>Optional traditional practices</h3><p>These practices are separate from the career interpretation and are for personal reflection.</p>{% for item in r.remedies %}<p><strong>{{ item.planet }} ({{ item.issue }}):</strong> {{ item.recommendation }}{% if item.reflection %} {{ item.reflection }}{% endif %}</p>{% endfor %}</article>{% endif %}
+    {% if section.cards %}<h2>Chart evidence for employment and independent work</h2>{% endif %}
+  {% elif r.is_vedic and section.id == '05' %}
+    {% for subsection in section.subsections %}
+    <section class="vedic-subsection{% if not loop.first %} vedic-subsection-new-page{% endif %}">
+      <header class="vedic-subsection-heading"><span>{{ subsection.id }}</span><h2>{{ subsection.title }}</h2></header>
+      <p>{{ subsection.intro }}</p>
+      {% if subsection.warning %}<div class="vedic-warning"><strong>Birth-time reliability</strong><br>{{ subsection.warning }}</div>{% endif %}
+      {% if subsection.condition_rows %}
+      <table class="matrix vedic-condition-table"><thead><tr><th>Planet</th><th>D1 work theme</th><th>Calculated condition and meaning</th></tr></thead><tbody>
+        {% for row in subsection.condition_rows %}<tr><td><strong>{{ row.planet }}</strong></td><td>{{ row.theme }}</td><td>{{ row.conditions }}</td></tr>{% endfor %}
+      </tbody></table>
+      {% endif %}
+      {% if subsection.cards %}<div class="vedic-analysis-grid">
+        {% for card in subsection.cards %}<article class="inference-card vedic-analysis-card">
+          <h3>{{ card.title }}</h3>
+          {% if subsection.id == '05E' %}<p class="label">{% if card.id.endswith(':neecha_bhanga') %}SELECTED CANCELLATION CONDITION{% elif card.status == 'partial' %}PARTIAL UNDER THE SELECTED RULES{% else %}COMPLETE UNDER THE SELECTED RULES{% endif %}</p>{% endif %}
+          <p>{{ card.llm_interpretation or card.interpretation }}</p>
+          {% if card.llm_career_implication or card.career_implication %}<p><strong>Career reading:</strong> {{ card.llm_career_implication or card.career_implication }}</p>{% endif %}
+          {% if card.watchpoint %}<p class="small"><strong>Keep in view:</strong> {{ card.watchpoint }}</p>{% endif %}
+          {% if card.basis %}<p class="small"><strong>Calculated basis:</strong> {{ card.basis }}</p>{% endif %}
+        </article>{% endfor %}
+      </div>{% endif %}
+      {% if subsection.id == '05F' %}
+        {% if subsection.anchor_cards %}<h3>D1 career anchor</h3>{% for card in subsection.anchor_cards %}<article class="reader-block"><h3>{{ card.title }}</h3><p>{{ card.llm_interpretation or card.interpretation }}</p><p>{{ card.llm_career_implication or card.career_implication }}</p></article>{% endfor %}{% endif %}
+        <div class="grid-2">
+          <article class="vedic-summary-block"><h3>Where evidence converges</h3>{% for item in subsection.convergence %}<p>{{ item }}</p>{% endfor %}</article>
+          <article class="vedic-summary-block"><h3>What qualifies or conflicts</h3>{% for item in subsection.qualifications %}<p>{{ item }}</p>{% endfor %}</article>
+        </div>
+        {% if subsection.node_cards %}<h3>North and South Node context</h3><div class="vedic-analysis-grid">{% for card in subsection.node_cards %}<article class="inference-card vedic-analysis-card"><h3>{{ card.title }}</h3><p>{{ card.interpretation }}</p><p>{{ card.career_implication }}</p>{% if card.watchpoint %}<p class="small">{{ card.watchpoint }}</p>{% endif %}<p class="small">{{ card.basis }}</p></article>{% endfor %}</div>{% endif %}
+      {% endif %}
+    </section>
+    {% endfor %}
+    {% if section.supplementary_cards %}<section class="vedic-subsection"><header class="vedic-subsection-heading"><span>+</span><h2>Supplementary Modern Symbolism</h2></header><p>These modern symbolic interpretations are separate from the classical Vedic assessment and do not change its conclusions.</p><div class="vedic-analysis-grid">{% for card in section.supplementary_cards %}<article class="inference-card vedic-analysis-card"><h3>{{ card.title }}</h3><p>{{ card.interpretation }}</p><p>{{ card.career_implication }}</p>{% if card.watchpoint %}<p class="small">{{ card.watchpoint }}</p>{% endif %}<p class="small">{{ card.basis }}</p></article>{% endfor %}</div></section>{% endif %}
+  {% elif not r.is_vedic and section.id == '05' %}
+    {% set overview = career_path_overview or {} %}
+    {% set shared = overview.source.shared_career_context or [] %}
+    {% set supportive = overview.supportive_contacts or [] %}
+    {% set qualifying = overview.qualifying_contacts or [] %}
+    {% set pathway_readings = r.get('section_05_llm_interpretations') or {} %}
+    {% set preference = (r.visuals.pathway_matrix or {}).get('selected') or 'Not specified' %}
+    <div class="callout"><div class="label">Your stated direction</div><p><strong>{{ preference }}</strong> is the preference supplied for this reading; it is not an occupation inferred from the chart.</p></div>
+    <h2>The practical takeaway</h2>
+    {% if r.get('section_05_llm_reader_synthesis') %}<p class="story-paragraph">{{ r.section_05_llm_reader_synthesis }}</p>
+    {% else %}<p class="story-paragraph">Use the career themes below as questions for comparing actual roles. Give priority to your demonstrated experience, role requirements, available openings and the work structure you prefer. The chart does not establish qualifications or hiring prospects.</p>{% endif %}
+    <h2>Chart placements behind this reading</h2>
+    {% if shared %}<ul>{% for item in shared %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+    {% if supportive or qualifying %}<div class="grid-2">
+      <article class="reader-block"><h3>Cooperative chart links</h3>{% if supportive %}<ul>{% for item in supportive %}<li>{{ item.display }}</li>{% endfor %}</ul>{% else %}<p>No cooperative contact was selected for this summary.</p>{% endif %}</article>
+      <article class="reader-block"><h3>Links that need coordination</h3>{% if qualifying %}<ul>{% for item in qualifying %}<li>{{ item.display }}</li>{% endfor %}</ul>{% else %}<p>No qualifying contact was selected for this summary.</p>{% endif %}</article>
+    </div>{% endif %}
+    {% for entry in section.paragraphs or [] %}<article class="reader-block"><p>{{ entry.text }}</p></article>{% endfor %}
+    <h2>Compare four professional paths</h2>
+    <p class="small">These are work-structure comparisons, not chart-based rankings. For each real opportunity, compare duties, authority, qualifications, support and the risks you would carry.</p>
+    {% for path in career_path_context %}{% set chart_reading = pathway_readings.get(path.id) %}
+    <article class="pathway-card">
+      <h3>{{ path.title|title }}</h3>
+      <p><strong>This path involves:</strong> {{ path.work }}</p>
+      {% if chart_reading %}<p><strong>Chart context:</strong> {{ chart_reading }}</p>{% endif %}
+      <p><strong>Calculated placements to consider:</strong> {{ path.placements|join('; ') }}.</p>
+      <p><strong>Related house themes:</strong> {{ path.house_links|join(' ') }}</p>
+      {% if path.contacts %}<p><strong>Relevant natal contacts:</strong> {% for contact in path.contacts %}{{ contact.display }}{% if not loop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
+      <p><strong>What to verify:</strong> {{ path.test }}</p>
+      <p class="small">{{ path.contact_note }}</p>
+    </article>
+    {% endfor %}
+    {% if not career_path_context %}<p>Chart-specific path comparisons are unavailable; compare real job duties and requirements with your experience.</p>{% endif %}
+    {% if r.remedies %}<article class="reader-block"><h3>Optional traditional practices</h3><p>These practices are separate from the career interpretation and are for personal reflection.</p>{% for item in r.remedies %}<p><strong>{{ item.planet }} ({{ item.issue }}):</strong> {{ item.recommendation }}{% if item.reflection %} {{ item.reflection }}{% endif %}</p>{% endfor %}</article>{% endif %}
+  {% elif section.id == '06' and section.topic_groups %}
+  {% if section.axis_context %}<article class="inference-card"><h2>Career direction and daily work</h2><p>{{ section.axis_context }}</p></article>{% endif %}
+  {% if section.relationship_note %}<p class="section06-link-note"><strong>How to read the aspect links:</strong> {{ section.relationship_note }}</p>{% endif %}
+  {% for topic in section.topic_groups %}<section class="section06-topic"><h2>{{ topic.title }}</h2><div class="section06-grid">
+    {% for entry in topic.paragraphs %}<article class="section06-card"><div class="section06-card-head"><span>{{ entry.display_label }}</span><span>{{ '%02d'|format(entry.display_number) }}</span></div>
+      <p class="section06-lead">{{ entry.display_lead }}</p>{% for sentence in entry.display_details %}<p>{{ sentence }}</p>{% endfor %}
+    </article>{% endfor %}
+  </div></section>{% endfor %}
+  {% else %}
+  {% for entry in section.paragraphs or [] %}<p class="story-paragraph">{{ entry.text }}</p>{% endfor %}
+  {% endif %}
+  {% for card in section.cards %}
+  <article class="inference-card">
+    <h2>{{ card.title }}</h2>
+    {% if card.tradition.startswith('Supplementary') %}<p class="label">{{ card.tradition }}</p>{% endif %}
+    {% if card.status == 'partial' %}<p class="label">Partial formation</p>{% endif %}
+    <p>{{ card.llm_interpretation or card.interpretation }}</p>
+    {% if section.group in ['planets', 'nodes', 'topics', 'pathways'] %}<p><strong>Career implication:</strong> {{ card.llm_career_implication or card.career_implication }}</p>{% endif %}
+    {% if card.watchpoint and section.group in ['planets', 'combinations', 'nodes', 'conditions', 'topics'] %}<p class="small"><strong>Keep in view:</strong> {{ card.watchpoint }}</p>{% endif %}
+    {% if card.basis %}<p class="small"><strong>Basis:</strong> {{ card.basis }}</p>{% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+{% endfor %}
+{% set timing = (r.executive_reading or {}).get('timing_assessment') or {} %}
+{% set event_forecast = r.get('event_forecast') or {} %}
+{% set western_event_forecast = event_forecast.get('system') == 'western' %}
+{% set event_months = ((event_forecast.get('events') or [{}])[0].get('months') or []) %}
+{% set event_horizon_months = event_forecast.get('horizon_months') or event_months|length %}
+{% set event_horizon_label = (event_horizon_months|string ~ '-month') if event_horizon_months else 'selected' %}
+<section class="report-page inference-reading">
+  <header class="page-top">
+    <div class="eyebrow">{% if western_event_forecast or r.is_vedic %}08 &mdash; CAREER TIMING: PROMOTION, JOB CHANGE AND FINANCIAL GROWTH{% else %}04T / Career timing{% endif %}</div>
+    {% if western_event_forecast or r.is_vedic %}
+    <h1>Career Timing &mdash; Promotion, Job Change and Financial Growth</h1>
+    <p class="deck">Three separate assessments for promotion, job change and financial growth, grounded in calculated chart evidence. These periods are planning context, not promised outcomes.</p>
+    {% else %}<h1>Timing: how to read the dates</h1>{% endif %}
+  </header>
+  {% if (r.career_story and r.career_story.timing_paragraphs) or timing.get('items') %}<h2>How to read the timing context</h2>{% endif %}
+  {% if r.career_story %}
+    {% set all_contacts = timing.get('all_items') or timing.get('items') or [] %}
+    {% for entry in r.career_story.timing_paragraphs %}<p>{{ entry.text }}</p>
+    {% if loop.index0 and all_contacts[loop.index0 - 1].exact_calculation %}<p class="small">Calculation reference: {{ all_contacts[loop.index0 - 1].exact_calculation }}</p>{% endif %}
+    {% endfor %}
+  {% else %}
+  {% for item in timing.get('items') or [] %}
+  <article class="inference-card"><h2>{{ item.planet_or_point }} | {{ item.start_date }} to {{ item.end_date }}</h2>
+    <p>{{ item.llm_interpretation or item.plain_interpretation or item.traditional_interpretation }}</p>
+    <p class="small">Technique: {{ item.technique }}. {{ item.exact_calculation }}</p>
+    <p>Use the interval to review the linked responsibilities and actual opportunities. A single technique is not confirmation of an event.</p>
+  </article>
+  {% else %}{% if not (r.is_vedic and event_forecast) %}<p>{{ timing.unavailable_reason or 'No selected-goal timing contact was calculated.' }}</p>{% endif %}{% endfor %}
+  {% endif %}
+  {% if western_event_forecast %}
+  {% set timing_contacts = event_forecast.get('contacts') or [] %}
+  {% set tenth_context = namespace(ruler_name='') %}
+  {% for house_context in (r.executive_reading or {}).get('career_house_context') or [] %}
+    {% if house_context.get('house') == 10 %}{% set tenth_context.ruler_name = (house_context.get('ruler') or {}).get('name') or '' %}{% endif %}
+  {% endfor %}
+  {% set timing_evidence = namespace(mc_count=0, ruler_count=0, ruler_name=tenth_context.ruler_name, mc_examples=[], ruler_examples=[]) %}
+  {% for contact in timing_contacts %}
+    {% set references = contact.get('calculation_references') or [] %}
+    {% set evidence_line = contact.transit_body ~ ' ' ~ contact.relation ~ ' natal ' ~ contact.target ~ ' (' ~ contact.start_date ~ ' to ' ~ contact.end_date ~ ')' %}
+    {% if 'angle:mc' in references %}
+      {% set timing_evidence.mc_count = timing_evidence.mc_count + 1 %}
+      {% if timing_evidence.mc_examples|length < 2 %}{% set timing_evidence.mc_examples = timing_evidence.mc_examples + [evidence_line] %}{% endif %}
+    {% endif %}
+    {% if 'ruler:10' in references %}
+      {% set timing_evidence.ruler_count = timing_evidence.ruler_count + 1 %}
+      {% set timing_evidence.ruler_name = contact.target %}
+      {% if timing_evidence.ruler_examples|length < 2 %}{% set timing_evidence.ruler_examples = timing_evidence.ruler_examples + [evidence_line] %}{% endif %}
+    {% endif %}
+  {% endfor %}
+  <div class="callout career-timing-methods">
+    <div class="label">Timing methods and chart evidence</div>
+    <p><strong>Calculated here - planetary transits.</strong> The report checks daily-sampled transits against career-relevant natal factors across the {{ event_horizon_label }} horizon. Each assessment below shows its active dates, transiting planet, aspect, natal point, chart role and practical interpretation.</p>
+    {% if (event_forecast.get('transit_status') or '').startswith('calculated') %}
+      <p><strong>Midheaven (MC):</strong> {{ timing_evidence.mc_count }} calculated contact window(s){% if timing_evidence.mc_examples %}; examples: {% for item in timing_evidence.mc_examples %}{{ item }}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}.</p>
+      {% if timing_evidence.ruler_name %}<p><strong>10th-house ruler ({{ timing_evidence.ruler_name }}):</strong> {{ timing_evidence.ruler_count }} calculated contact window(s){% if timing_evidence.ruler_examples %}; examples: {% for item in timing_evidence.ruler_examples %}{{ item }}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}.</p>
+      {% else %}<p><strong>10th-house ruler:</strong> unavailable from the calculated house data, so no ruler contact count is shown.</p>{% endif %}
+    {% else %}
+      <p>The transit calculation is unavailable for this period, so no MC or 10th-house-ruler contact count is shown.</p>
+    {% endif %}
+    {% set supplementary_methods = event_forecast.get('complementary_timing', {}).get('methods') or {} %}
+    <p><strong>Complementary methods, calculated separately:</strong> progressions and solar arcs compare with the natal Midheaven and 10th-house ruler, using a 1-degree maximum orb, weekly candidate sampling and daily contact refinement. Solar returns show career-house emphasis at the supplied birthplace. These readings add context; they do not alter the transit event labels or predict outcomes.</p>
+    {% for method_key, method_label in [('secondary_progressions', 'Secondary progressions'), ('solar_arcs', 'Solar arcs')] %}
+      {% set method = supplementary_methods.get(method_key) or {} %}
+      <p><strong>{{ method_label }} — {{ (method.get('status') or 'unavailable')|replace('_', ' ') }}.</strong> {{ method.get('method') or '' }}
+      {% if method.get('status') == 'unavailable' %}{{ method.get('unavailable_reason') or 'This calculation is unavailable from the supplied chart data.' }}
+      {% elif method.get('contacts') %}
+        {% set closest_contacts = (method.get('contacts') or [])|sort(attribute='orb_degrees') %}
+        Closest contacts to exact (up to three):
+        {% for contact in closest_contacts[:3] %}
+          {{ contact.get('start_date') }}{% if contact.get('end_date') != contact.get('start_date') %} to {{ contact.get('end_date') }}{% endif %}: {{ contact.get('moving_point') }} {{ contact.get('aspect') }} natal {{ contact.get('natal_target') }} ({{ 'Midheaven' if contact.get('is_midheaven_contact') else '10th-house ruler' if contact.get('is_career_ruler_contact') else 'career factor' }}), closest {{ contact.get('closest_date') }} at {{ contact.get('orb_degrees') }}° orb{% if not loop.last %}; {% endif %}
+        {% endfor %}.
+      {% else %}Calculated across the report window; no career-factor contact fell within the 1-degree orb.{% endif %}</p>
+    {% endfor %}
+    {% set solar_returns = supplementary_methods.get('solar_returns') or {} %}
+    <p><strong>Solar returns — {{ (solar_returns.get('status') or 'unavailable')|replace('_', ' ') }}.</strong> {{ solar_returns.get('method') or '' }}
+    {% if solar_returns.get('status') == 'unavailable' %}{{ solar_returns.get('unavailable_reason') or 'This calculation is unavailable from the supplied chart data.' }}
+    {% else %}
+      {{ solar_returns.get('location_assumption') or 'Return chart calculated for the supplied birthplace.' }}
+      The return-chart Midheaven describes the year's symbolic public-role theme; the natal career ruler's return house shows where that theme connects in the annual chart. Neither predicts an event.
+      {% set return_house_labels = {2: 'income', 6: 'daily work', 10: 'career', 11: 'networks and gains'} %}
+      {% for annual in (solar_returns.get('returns') or [])[:3] %}
+        {% set ruler_placement = annual.get('career_ruler_placement') or {} %}
+        <br>{{ annual.get('return_datetime_display') or annual.get('return_datetime_local') or annual.get('return_datetime_utc') }}: return MC in {{ annual.get('mc_sign') or 'unavailable' }}; natal 10th-house ruler {{ annual.get('career_ruler') or 'unavailable' }} in return {{ ('house ' ~ ruler_placement.get('house') ~ ', ' ~ ruler_placement.get('sign')) if ruler_placement else 'placement unavailable' }}.
+        {% set occupants = annual.get('career_house_occupants') or {} %}
+        Return-chart planets: {% for house in [2, 6, 10, 11] %}{{ return_house_labels[house] }}: {{ (occupants.get(house|string) or [])|join(', ') or 'none' }}{% if not loop.last %}; {% endif %}{% endfor %}.
+        {% if annual.get('natal_career_contacts') %}{% set close_contact = annual.get('natal_career_contacts')[0] %} Closest return-to-natal contact: {{ close_contact.get('return_planet') }} {{ close_contact.get('aspect') }} natal {{ close_contact.get('natal_target') }} ({{ close_contact.get('orb_degrees') }}°).{% endif %}
+      {% else %}No annual return date falls inside this report window.{% endfor %}
+    {% endif %}</p>
+  </div>
+  {% else %}
+  <div class="callout career-timing-methods">
+    <div class="label">{{ 'Vimshottari periods and sidereal transits' if event_forecast.get('include_dasha') else 'Sidereal transit context' }}</div>
+    {% if event_forecast.get('include_dasha') and event_forecast.get('periods') and (event_forecast.get('transit_status') or '').startswith('calculated') %}
+      <p>Mahadasha gives the wider period context. Antardasha and Pratyantardasha are checked for links to the houses used in each assessment, alongside calculated sidereal transits. A combined window requires transit links to both core and complementary houses, a linked Antardasha or Pratyantardasha for a core house, a different period lord linked to a complementary house, and a complete three-level Dasha chain.</p>
+    {% elif event_forecast.get('include_dasha') and event_forecast.get('periods') %}
+      <p>Vimshottari periods were calculated, but transit contacts are unavailable. The report cannot evaluate the combined Dasha-and-transit criteria; the selected dates do not establish a combined timing window.</p>
+    {% elif event_forecast.get('include_dasha') %}
+      <p>A combined Dasha-and-transit assessment is unavailable because required period links or reliable house data could not be established for this chart.</p>
+    {% elif (event_forecast.get('transit_status') or '').startswith('calculated') %}
+      <p>Vimshottari periods were not requested. These results use sidereal transit contacts only; they do not assess a combined Dasha-and-transit activation.</p>
+    {% else %}
+      <p>Vimshottari periods were not requested, and the transit calculation is unavailable. No timing assessment is shown.</p>
+    {% endif %}
+    <p><strong>House criteria by assessment:</strong></p>
+    <ul>{% for rule in event_forecast.get('method', {}).get('event_house_roles') or [] %}<li><strong>{{ rule.title }}.</strong> Core: {% for house in rule.core_houses %}house {{ house.number }} ({{ house.theme }}){% if not loop.last %}, {% endif %}{% endfor %}; complementary: {% for house in rule.complementary_houses %}house {{ house.number }} ({{ house.theme }}){% if not loop.last %}, {% endif %}{% endfor %}{% if rule.context_houses %}; additional context: {% for house in rule.context_houses %}house {{ house.number }} ({{ house.theme }}){% if not loop.last %}, {% endif %}{% endfor %}{% endif %}.</li>{% else %}<li>The assessment-house mapping is unavailable.</li>{% endfor %}</ul>
+    <p>Supportive, demanding or mixed describes the symbolic tone of selected transit contacts; it is separate from the timing-criteria label. Dates use UTC, and labels are not event predictions.</p>
+  </div>
+  {% endif %}
+  {% if promotion_objective_timing %}
+  <aside class="promotion-objective-timing">
+    <div class="label">Promotion timing for your stated goal</div>
+    {% if promotion_objective_timing.windows %}
+    <p>These are the promotion-topic windows selected by the report's calculated timing rules for the {% if promotion_objective_timing.horizon_months %}{{ promotion_objective_timing.horizon_months }}-month{% else %}selected{% endif %} horizon. Job-change and financial windows are assessed separately. The detailed cards below show the promotion evidence and practical reading.</p>
+    {% else %}
+    <p>This is the promotion assessment for the {% if promotion_objective_timing.horizon_months %}{{ promotion_objective_timing.horizon_months }}-month{% else %}selected{% endif %} horizon. No date is assigned unless an existing calculated promotion window was selected.</p>
+    {% endif %}
+    {% for window in promotion_objective_timing.windows %}
+    <div class="promotion-timing-window">
+      <p><strong>{{ window.date_range }}</strong>{% if window.timing_label %} <span class="promotion-timing-status">Timing: {{ window.timing_label }}</span>{% endif %}{% if window.contact_tone %} · Tone: {{ window.contact_tone }}{% endif %}</p>
+      {% if window.headline %}<p>{{ window.headline }}</p>{% endif %}
+    </div>
+    {% else %}
+    <p>{{ promotion_objective_timing.summary or 'No promotion timing window was selected from the available calculations for this horizon.' }}</p>
+    {% endfor %}
+    {% if promotion_objective_timing.highlight_note %}<p class="small">{{ promotion_objective_timing.highlight_note }}</p>{% endif %}
+    <p class="small">Treat any listed dates as planning checkpoints; they do not predict an employer decision or promotion.</p>
+  </aside>
+  {% endif %}
+  <h2>Three separate career timing assessments</h2>
+  <p class="small">Timing labels distinguish combined, partial or absent topic criteria from transit-only context or unavailable calculations. Tone labels describe selected contacts. Neither predicts a promotion, job offer or pay change.</p>
+  {% for topic in event_forecast.get('reading') or [] %}
+  <h2>{{ topic.title }}</h2>
+  {% if topic.highlights %}<p class="small">Up to three longer windows are shown for this topic; the monthly event breakdown covers the {{ event_horizon_label }} horizon.</p>{% else %}<p>{{ topic.summary }}</p>{% endif %}
+  {% for item in topic.highlights %}{% set card = item.card %}
+  <article class="reader-block career-event-timing career-event-card">
+    <h3>{{ card.dates }} {{ card.year }}</h3>
+    <span class="event-status" style="display:inline-block;margin:0 5px 4px 0;padding:4px 8px;font-weight:bold;color:{{ card.timing_evidence.foreground }};background:{{ card.timing_evidence.background }}">Timing: {{ card.timing_evidence.label }}</span>
+    <span class="event-status" style="display:inline-block;margin:0 0 4px;padding:4px 8px;font-weight:bold;color:{{ card.contact_tone.foreground }};background:{{ card.contact_tone.background }}">Tone: {{ card.contact_tone.label }}</span>
+    <h3>{{ card.headline }}</h3>
+    {% if card.period_line and r.is_vedic %}<p class="small"><strong>Vimshottari periods</strong></p>{% endif %}
+    {% if card.period_line %}<p class="small"><strong>{{ card.period_line }}</strong></p>{% endif %}
+    {% if card.factors %}<p><strong>{{ 'Calculated Vedic transit evidence' if r.is_vedic else 'Calculated transit evidence' }}</strong></p><ul>{% for factor in card.factors %}<li>{{ factor.text }}</li>{% endfor %}</ul>{% endif %}
+    {% if card.why %}<h3>Why this matters in your chart</h3><ol>{% for text in card.why %}<li>{{ text }}</li>{% endfor %}</ol>{% endif %}
+    <h3>Interpretation</h3><p>{{ card.interpretation }}</p>
+    {% if card.example %}<p>{% if not card.example.startswith('For example') %}<strong>Example:</strong> {% endif %}{{ card.example }}</p>{% endif %}
+    <h3>Practical reading</h3><p>{{ card.practical_reading }}</p>
+    {% if card.qualifications %}<h3>Qualifications</h3>{% for text in card.qualifications %}<p class="small">{{ text }}</p>{% endfor %}{% endif %}
+    {% if card.difference %}<h3>How this window differs</h3><p class="small">{{ card.difference }}</p>{% endif %}
+  </article>{% endfor %}
+  {% endfor %}
+</section>
+{% set monthly = r.get('monthly_forecast') or vm.get('monthly_forecast') or {} %}
+{% if r.event_forecast and not (r.is_vedic and monthly.get('months')) %}
+<section class="report-page">
+  <header class="page-top"><div class="eyebrow">{{ '09 - MONTH FORECAST AND MONTHLY EVENT BREAKDOWN' if r.is_vedic else ('09 - ' ~ event_horizon_months ~ '-MONTH FORECAST AND MONTHLY EVENT BREAKDOWN' if western_event_forecast else '04PM / Monthly event timing') }}</div><h1>{{ 'Month Forecast and Monthly Event Breakdown' if r.is_vedic else (event_horizon_months ~ '-Month Forecast and Monthly Event Breakdown' if western_event_forecast else 'Your Monthly Event Breakdown') }}</h1><p class="deck">{% if r.is_vedic %}This chronological timeline covers the selected {{ event_horizon_label }} horizon. Monthly transit themes and career-event assessments are shown separately. {% if monthly.get('dasha_status') == 'calculated' %}Calculated Vimshottari periods provide background context.{% elif monthly.get('dasha_status') == 'not_requested' %}Vimshottari periods were not requested.{% else %}Vimshottari period data is unavailable for this report.{% endif %} Dates do not predict events.{% else %}This table covers the {{ event_horizon_label }} horizon. Each topic shows timing-criteria coverage and contacts within complete or partial topic windows; background period context is separate. Day totals show duration, not success scores.{% endif %}</p></header>
+  <table class="matrix"><thead><tr><th>Month / exact dates</th><th>Promotion timing</th><th>Job-change timing</th><th>Pay-review timing</th></tr></thead><tbody>
+  {% for row in event_month_rows %}<tr><td>Period {{ row.index }}<br>{{ row.start_date }} to {{ row.end_date }}</td>{% for cell in row.cells %}<td>{% for text in cell %}<p>{{ text }}</p>{% endfor %}</td>{% endfor %}</tr>{% endfor %}
+  </tbody></table>
+</section>
+{% if western_event_forecast and r.career_story.months %}
+<section class="report-page monthly-story-break">
+  <header class="page-top"><div class="eyebrow">MONTHLY TRANSIT READING</div><h1>How each period connects to your chart</h1><p class="deck">The monthly label summarizes the broader transit picture. Each note explains the leading selected contact through its natal chart role. Event-specific promotion, job-change and income assessments use separate criteria above, so their results can differ from the monthly label.</p></header>
+  <p class="small">Monthly transit tone: Supportive means selected supportive contacts without a selected demanding contact; Mixed means both tones are present; Demanding means a demanding contact appears without a supportive one. Emphasis only and No clear signal mark nondirectional or absent contact themes; Unavailable means timing data is incomplete.</p>
+  <p class="small">Topic timing is separate: Combined criteria met means every configured condition aligns. Partial: some criteria met means a relevant activation appears, but the full combination is not met. These labels do not predict outcomes.</p>
+  {% for display_month in monthly_timing_rows %}
+  {% set month = ((r.get('career_story') or {}).get('months') or [])|selectattr('index', 'equalto', display_month.index)|first %}
+  {% set label = (display_month.career_inference_display_label or 'Unavailable')|lower|replace(' ', '_') %}
+  <article class="monthly-story-card">
+    <div class="monthly-story-head"><strong>Period {{ display_month.index }} - {{ display_month.label }}</strong><span class="month-label month-{{ label }}">{{ display_month.career_inference_display_label or 'Unavailable' }}</span></div>
+    {% if display_month.start_date and display_month.end_date %}<p class="small">{{ display_month.start_date }} to {{ display_month.end_date }}</p>{% endif %}
+    <p class="label">Chart interpretation</p>
+    {% for entry in month.paragraphs or [] %}<p>{{ entry }}</p>{% else %}<p>No separate chart interpretation was supplied for this period.</p>{% endfor %}
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% endif %}
+{% if r.is_vedic and monthly.get('months') %}
+{% set monthly_dasha_status = monthly.get('dasha_status') or 'unavailable_no_periods' %}
+<section class="report-page monthly-forecast-page">
+  <header class="page-top"><div class="eyebrow">09 - MONTH FORECAST AND MONTHLY EVENT BREAKDOWN</div><h1>Month Forecast and Monthly Event Breakdown</h1><p class="deck">A month-by-month planning summary for the selected {{ monthly.get('horizon_months') or monthly.months|length }}-month horizon. Each month names its leading selected career contact, or states when none is active, alongside separate promotion, job-change and income timing results.</p></header>
+  <p class="small">Monthly transit tone: Supportive means selected supportive contacts without a selected demanding contact; Mixed means both tones are present; Demanding means a demanding contact appears without a supportive one. Emphasis only and No clear signal mark nondirectional or absent contacts; Unavailable means the timing data is incomplete.</p>
+  <p class="small">Topic timing is separate: Combined criteria met means every configured condition aligns. Partial: some criteria met means a relevant activation appears, but the complete combination is not met. Vimshottari periods provide background context and do not change the monthly transit tone. Dates are planning context, not predictions.</p>
+  <p class="small">Complete daily label inputs, Vimshottari periods, dated transit contacts and topic-window calculations are retained in Section 12.</p>
+  <table class="matrix monthly-summary-table"><thead><tr><th>Month, dates and transit tone</th><th>Leading contact and interpretation</th><th>Promotion, job change and income timing</th></tr></thead><tbody>
+    {% for month in monthly_timing_rows %}
+    {% set label = (month.career_inference_display_label or 'Unavailable')|lower|replace(' ', '_') %}
+    <tr><td>Month {{ month.index }}<br>{{ month.start_date }} to {{ month.end_date }}<br><span class="month-label month-{{ label }}">{{ month.career_inference_display_label or 'Unavailable' }}</span></td>
+      <td><p class="small"><strong>Monthly tone:</strong> {{ month.career_inference_display_reason or 'No monthly tone explanation is available.' }}</p><p><strong>Leading chart contact and interpretation</strong></p><p>{{ month.monthly_interpretation or 'No separate monthly interpretation is available.' }}</p></td>
+      <td>{% for text in month.event_timing_summary or [] %}<p class="small topic-status">{{ text }}</p>{% else %}<p class="small">No topic-specific timing status is available for this period.</p>{% endfor %}</td>
+    </tr>
+    {% endfor %}
+  </tbody></table>
+  {% if monthly.remedies_enabled %}<div class="callout"><div class="label">Optional monthly practices</div><p>{{ monthly.remedy_note }}</p><p>Choose a practice that fits your beliefs, or use its non-religious alternative. These practices are optional and do not determine career outcomes.</p></div>{% endif %}
+</section>
+{% endif %}
+<section class="report-page">
+  {% if r.reader_content and (r.is_vedic or not r.career_story) %}
+  {% set planning = r.reader_content.planning %}
+  {% if r.is_vedic %}
+  <header class="page-top"><div class="eyebrow">10 / CAREER PLANNING HORIZON AND PRACTICAL IMPLICATIONS</div><h1>Career Planning Horizon and Practical Implications</h1><p class="deck">{{ planning.intro }}</p></header>
+  <div class="callout planning-horizon-summary"><div class="label">Planning horizon and forecast coverage</div><p>{{ planning.horizon_summary }}</p></div>
+  {% if planning.goal_practical_considerations %}<div class="callout planning-goal-checks"><div class="label">Practical considerations for your career context</div>{% for check in planning.goal_practical_considerations %}<p><strong>{{ check.title }}:</strong> {{ check.text }}</p>{% endfor %}</div>{% endif %}
+  <h2>Decision calendar</h2><p class="small">{{ planning.calendar_intro }}</p>
+  {% if planning.decision_calendar %}<div class="grid-2 planning-calendar-grid">
+    {% for item in planning.decision_calendar %}<article class="card planning-stage-card">
+      <div class="label">{{ item.period }} | {{ item.date_range }}</div><h3>{{ item.title }}</h3><p>{{ item.action }}</p>
+      <p class="small"><strong>Evidence to review:</strong> {{ item.evidence }}</p>
+      {% if item.timing_highlights %}{% set highlight = item.timing_highlights[0] %}<div class="planning-timing"><div class="module-label">Calculated astrological context</div><p class="small"><strong>{{ highlight.date_range }} | {{ highlight.title }}</strong></p>{% if highlight.summary %}<p class="small">{{ highlight.summary }}</p>{% endif %}</div>
+      {% else %}<p class="small">{{ item.coverage_note }}</p>{% endif %}
+    </article>{% endfor %}
+  </div>{% else %}<div class="card"><p>No practical stage calendar was supplied.</p><p class="small">{{ planning.forecast_coverage or planning.note }}</p></div>{% endif %}
+  <p class="page-note">{{ planning.note }}</p>
+  {% else %}
+  <header class="page-top"><div class="eyebrow">07 / Astrological planning horizon</div><h1>{{ planning.title }}</h1><p class="deck">{{ planning.intro }}</p></header>
+  {% if planning.goal_practical_considerations %}<div class="callout planning-goal-checks"><div class="label">Practical considerations for your career context</div>{% for check in planning.goal_practical_considerations %}<p><strong>{{ check.title }}:</strong> {{ check.text }}</p>{% endfor %}</div>{% endif %}
+  <p class="small">{{ planning.note }}</p>
+  {% if r.professional_context %}<p class="small">Your supplied career context: {{ r.professional_context|join('; ') }}</p>{% endif %}
+  {% for question in r.reader_questions %}<p>Your question: {{ question }}</p>{% endfor %}
+  {% for phase in planning.phases %}<article class="reader-block"><h2>{{ phase.start_date }} to {{ phase.end_date }} | {{ phase.title }}</h2>{% for text in phase.paragraphs %}<p>{{ text }}</p>{% endfor %}</article>{% endfor %}
+  {% endif %}
+  {% elif r.career_story %}
+  <header class="page-top"><div class="eyebrow">{{ '10 — CAREER PLANNING HORIZON AND PRACTICAL IMPLICATIONS' if not r.is_vedic else '10 / Career Planning Horizon and Practical Implications' }}</div><h1>Career Planning Horizon and Practical Implications</h1><p class="deck">Read longer-duration contacts through your natal career themes, then use each interval as a practical review point. Dates do not promise an offer, promotion or pay change.</p></header>
+  <p class="small">The transit sequence is the main timing picture. Horizon cards highlight the Progressed Moon and selected contacts to the natal Midheaven or 10th-house ruler; solar returns add annual-chart context calculated for the supplied birth location. These complementary methods do not change transit event assessments.</p>
+  {% if r.reader_content and r.reader_content.planning.goal_practical_considerations %}<div class="callout planning-goal-checks"><div class="label">Practical considerations for your career context</div>{% for check in r.reader_content.planning.goal_practical_considerations %}<p><strong>{{ check.title }}:</strong> {{ check.text }}</p>{% endfor %}</div>{% endif %}
+  <h2>The story through the selected horizon</h2>
+  {% for entry in r.career_story.development_arc %}<p class="story-paragraph">{{ entry.text }}</p>{% endfor %}
+  <h2>Natal work themes to carry forward</h2>
+  {% for entry in r.career_story.work_implications %}<p class="story-paragraph">{{ entry.text }}</p>{% endfor %}
+  {% for phase in r.career_story.planning_horizons %}
+  <article class="reader-block planning-stage">{% if phase.start_month == 0 %}<h2>Planning implications by horizon</h2>{% endif %}<h2>{{ phase.title }}</h2><p class="small">{{ phase.coverage_note }}</p>
+    <h3>Long-duration transits to natal career factors</h3>{% for text in phase.long_duration_transits %}<p>{{ text }}</p>{% endfor %}
+    <h3>Progressed Moon and natal career-factor contacts</h3>{% for text in phase.progression_contacts %}<p>{{ text }}</p>{% endfor %}
+    <h3>Solar-return context</h3>{% for text in phase.solar_return_context %}<p>{{ text }}</p>{% endfor %}
+    <h3>Practical implication</h3><p>{{ phase.practical_implication }}</p>
+  </article>
+  {% endfor %}
+  {% else %}
+  <header class="page-top"><div class="eyebrow">10 / Career Planning Horizon and Practical Implications</div><h1>Career Planning Horizon and Practical Implications</h1><p class="deck">Use actual work evidence to decide what to do.</p></header>
+  {% if r.reader_content and r.reader_content.planning.goal_practical_considerations %}<div class="callout planning-goal-checks"><div class="label">Practical considerations for your career context</div>{% for check in r.reader_content.planning.goal_practical_considerations %}<p><strong>{{ check.title }}:</strong> {{ check.text }}</p>{% endfor %}</div>{% endif %}
+  {% for stage in r.visuals.roadmap or [] %}<h2>{{ stage.range }} | {{ stage.llm_title or stage.title }}</h2><p>{{ stage.llm_action or stage.action }}</p>{% endfor %}
+  <div class="eyebrow">{{ '08 / Practical steps' if not r.is_vedic else '10 / Practical follow-through' }}</div><h1>{{ 'Your 90-day development plan' if not r.is_vedic else 'Your first 90 days' }}</h1>
+  {% if r.professional_context %}<p class="small">User-provided professional context: {{ r.professional_context|join('; ') }}</p>{% endif %}
+  <h2>Days 1-30</h2><p>{{ r.plan.days_01_30 }}</p><h2>Days 31-60</h2><p>{{ r.plan.days_31_60 }}</p><h2>Days 61-90</h2><p>{{ r.plan.days_61_90 }}</p>
+  {% for question in r.reader_questions %}<p><strong>Your question:</strong> {{ question }}</p>{% endfor %}
+  {% endif %}
+</section>
+<section class="report-page">
+  <header class="page-top"><div class="eyebrow">{{ '11 — DETAILED CAREER SYNTHESIS' if not r.is_vedic else '11' ~ ' / Career synthesis' }}</div><h1>{{ 'Detailed Career Synthesis' if not r.is_vedic else (r.reader_content.summary.title if r.reader_content else 'Your career story at a glance' if r.career_story else 'Your main career message') }}</h1></header>
+  {% if r.reader_content %}
+  <p class="deck">{{ r.reader_content.summary.intro }}</p>
+  {% if r.is_vedic and r.reader_content.summary.synthesis %}
+    {% if r.reader_content.summary.synthesis.sections %}
+      {% for section in r.reader_content.summary.synthesis.sections %}
+        {% for text in section.paragraphs %}
+          {% if section.llm_contextual_synthesis and loop.index0 == section.contextual_synthesis_index %}<p class="career-synthesis-paragraph">{{ section.llm_contextual_synthesis }}</p>{% else %}<p class="career-synthesis-paragraph">{{ text }}</p>{% endif %}
+        {% endfor %}
+      {% endfor %}
+    {% else %}
+      {% for text in r.reader_content.summary.synthesis.paragraphs %}<p class="career-synthesis-paragraph">{{ text }}</p>{% endfor %}
+    {% endif %}
+  {% else %}
+    {% for card in r.reader_content.summary.cards %}<h2>{{ card.title }}</h2>{% for text in card.paragraphs %}{% if card.llm_contextual_synthesis and loop.index0 == card.contextual_synthesis_index %}<p>{{ card.llm_contextual_synthesis }}</p>{% else %}<p>{{ text }}</p>{% endif %}{% endfor %}{% if card.llm_interpretation %}<p>{{ card.llm_interpretation }}</p>{% endif %}{% endfor %}
+  {% endif %}
+  {% elif r.career_story %}<p>{{ r.career_story.conclusion.text }}</p>{% else %}
+  {% for card in r.career_inferences.groups.get('synthesis') or [] %}<h2>{{ card.title }}</h2><p>{{ card.interpretation }}</p><p>{{ card.career_implication }}</p>{% else %}<p>{{ r.executive_reading.executive_answer or r.executive_summary }}</p>{% endfor %}
+  {% endif %}
+  {% if r.is_vedic %}
+  {% set reading_note = r.reader_content.reading_note if r.reader_content else none %}
+  <div class="eyebrow">12 / About your reading</div><h1>{{ reading_note.title if reading_note else 'About your reading' }}</h1>
+  {% if reading_note %}{% for text in reading_note.paragraphs or [] %}<p class="small">{{ text }}</p>{% endfor %}{% else %}<p class="small">This report interprets the birth details you supplied. Read the strengths and pressures together; the dates describe changing themes, and career outcomes remain open.</p>{% endif %}
+</section>
+  {% else %}
+</section>
+<section class="report-page methodology-reading">
+  {% set reading_note = r.reader_content.reading_note if r.reader_content else none %}
+  {% set reading_title = reading_note.title if reading_note else 'Methodology, Calculation Notes and Optional Practices' if not r.is_vedic else 'About your reading' %}
+  <header class="page-top"><div class="eyebrow">{{ '12 — METHODOLOGY, CALCULATION NOTES AND OPTIONAL PRACTICES' if not r.is_vedic else ('10' if r.reader_content or not r.career_story else '09') ~ ' / ' ~ reading_title }}</div><h1>{{ 'Methodology, Calculation Notes and Optional Practices' if not r.is_vedic else reading_title }}</h1><p class="deck">{{ 'How the chart and timing calculations are built; optional practices are separate.' if not r.is_vedic else 'A personal reading of your career themes.' }}</p></header>
+  {% if reading_note %}
+    {% for text in reading_note.paragraphs or [] %}<p class="small">{{ text }}</p>{% endfor %}
+    {% for subsection in reading_note.subsections or [] %}<h2>{{ subsection.title }}</h2>{% for text in subsection.paragraphs or [] %}<p class="small">{{ text }}</p>{% endfor %}{% endfor %}
+  {% else %}<p class="small">This report interprets the birth details you supplied. Read the strengths and pressures together; the dates describe changing themes, and career outcomes remain open.</p>{% endif %}
+  {% if not r.is_vedic and western_timing_reference_rows %}
+  <h2 class="timing-reference-heading">Monthly contact reference</h2>
+  <p class="small">This table retains exact transit and complementary timing windows with their chart links. Use the monthly narrative for interpretation and these rows for technical lookup.</p>
+  <table class="matrix timing-reference-table"><thead><tr><th scope="col">Method</th><th scope="col">Date window</th><th scope="col">Calculated contact</th><th scope="col">Chart link / precision</th></tr></thead><tbody>
+    {% for item in western_timing_reference_rows %}<tr><td>{{ item.method }}</td><td>{{ item.date_window }}</td><td>{{ item.contact }}</td><td>{{ item.chart_link }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+</section>
+  {% endif %}

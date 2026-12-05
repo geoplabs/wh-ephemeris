@@ -16,6 +16,7 @@ from jsonschema import Draft7Validator
 from jinja2 import Environment, Template
 
 from ..schemas.forecasts import DailyTemplatedResponse
+from .llm_client import DEFAULT_OPENAI_MODEL, chat_completion_model_options
 from .option_b_cleaner.render import (
     build_context,
     collect_bullet_roots,
@@ -35,7 +36,7 @@ logger = logging.getLogger(__name__)
 
 TEMPLATE_VERSION = os.getenv("DAILY_TEMPLATE_VERSION", "v1.0")
 TEMPLATE_LANG = os.getenv("DAILY_TEMPLATE_LANG", "en")
-TEMPLATE_MODEL = os.getenv("DAILY_TEMPLATE_MODEL", "gpt-4o-mini")
+TEMPLATE_MODEL = os.getenv("DAILY_TEMPLATE_MODEL", DEFAULT_OPENAI_MODEL)
 CACHE_TTL_SECONDS = int(os.getenv("DAILY_TEMPLATE_CACHE_TTL", str(60 * 60 * 72)))
 CACHE_CONTROL_HEADER = "private, max-age=300, stale-while-revalidate=600"
 LOCK_TTL_SECONDS = 30
@@ -1500,6 +1501,7 @@ def _render_with_llm(
             model=TEMPLATE_MODEL,
             messages=messages,
             temperature=0.2,
+            **chat_completion_model_options(TEMPLATE_MODEL),
         )
     except Exception:  # pragma: no cover - network failures
         logger.exception("daily_template_llm_call_failed")

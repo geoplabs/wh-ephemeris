@@ -31,105 +31,12 @@ else:
 
 
 def patch_declination_detection(engine_instance):
-    """
-    Patch the declination detection method to use GPU.
-    
-    This replaces the sequential loop with batched GPU operations.
-    """
-    if not GPU_ENABLED:
-        return
-    
-    original_method = engine_instance._detect_declination_events
-    accelerator = get_accelerator()
-    
-    def gpu_detect_declination_events(
-        timeline: List[Tuple[datetime, Dict[str, Dict[str, float]]]],
-        bodies: Sequence[str],
-    ) -> List[Dict[str, Any]]:
-        """GPU-accelerated declination detection"""
-        cfg = engine_instance.config.declination_aspects or {}
-        if not (cfg.get("parallels") or cfg.get("contraparallels")):
-            return []
-        
-        # Get natal declinations (cached)
-        natal_dec = engine_instance._natal_declinations()
-        if not natal_dec:
-            return []
-        
-        logger.info(f"🎮 GPU: Processing declination aspects for {len(bodies)} bodies across {len(timeline)} scan points")
-        
-        # Build arrays for GPU processing
-        all_events = []
-        
-        # Process in chunks to avoid memory issues
-        chunk_size = 100
-        for chunk_start in range(0, len(timeline), chunk_size):
-            chunk_end = min(chunk_start + chunk_size, len(timeline))
-            chunk_timeline = timeline[chunk_start:chunk_end]
-            
-            for body in bodies:
-                # Extract declinations for this body across timeline chunk
-                transit_decs = []
-                timestamps = []
-                
-                for ts, positions in chunk_timeline:
-                    pos = positions.get(body)
-                    if not pos:
-                        continue
-                    decl = pos.get("decl") or pos.get("declination") or pos.get("lat")
-                    if decl is not None:
-                        transit_decs.append(decl)
-                        timestamps.append(ts)
-                
-                if not transit_decs:
-                    continue
-                
-                # Get natal declinations for Sun and Moon
-                natal_values = []
-                natal_names = []
-                for name in ["Sun", "Moon"]:
-                    if name in natal_dec:
-                        natal_values.append(natal_dec[name])
-                        natal_names.append(name)
-                
-                if not natal_values:
-                    continue
-                
-                # GPU batch processing
-                transit_arr = np.array(transit_decs)
-                natal_arr = np.array(natal_values)
-                
-                results = accelerator.batch_declination_parallels(
-                    transit_arr, natal_arr, orb_limit=1.0
-                )
-                
-                # Convert results to events
-                for t_idx, n_idx, orb, aspect_type in results:
-                    if aspect_type == "parallel" and not cfg.get("parallels", True):
-                        continue
-                    if aspect_type == "contraparallel" and not cfg.get("contraparallels", True):
-                        continue
-                    
-                    ts = timestamps[t_idx]
-                    natal_body = natal_names[n_idx]
-                    
-                    event = {
-                        "event_type": "declination_aspect",
-                        "transit_body": body,
-                        "natal_body": natal_body,
-                        "aspect": aspect_type,
-                        "orb": round(orb, 2),
-                        "exact_hit_time_utc": ts.isoformat().replace("+00:00", "Z"),
-                        "date": ts.date().isoformat(),
-                        "note": f"{body} {aspect_type.replace('_', ' ')} natal {natal_body}",
-                    }
-                    all_events.append(event)
-        
-        logger.info(f"🎮 GPU: Found {len(all_events)} declination aspects")
-        return all_events
-    
-    # Replace the method
-    engine_instance._detect_declination_events = gpu_detect_declination_events
+    """Keep the verified canonical detector; the legacy GPU adapter is invalid."""
+    if GPU_ENABLED:
+        logger.info(
+            "Declination detection is using the verified canonical engine path; "
+            "the legacy GPU adapter is disabled."
+        )
 
 
 def patch_midpoint_detection(engine_instance):
@@ -180,8 +87,9 @@ def apply_gpu_acceleration(engine_instance):
     logger.info("=" * 60)
     logger.info("Applying GPU acceleration patches to yearly engine...")
     
-    # Patch computationally intensive methods
-    patch_declination_detection(engine_instance)
+    # Declination detection intentionally stays on the canonical engine path.
+    # The legacy GPU implementation uses ecliptic latitude and fixed-orb
+    # semantics, so it is not safe to patch into the yearly report pipeline.
     patch_midpoint_detection(engine_instance)
     
     # Log GPU info

@@ -4,25 +4,38 @@ import os
 from ..schemas import ComputeRequest, ComputeResponse, BodyOut, MetaOut
 from ..services import ephem, houses as houses_svc, aspects as aspects_svc, vedic as vedic_svc
 from ..services.constants import sign_name_from_lon
+from ..services.chart_settings import normalize_chart_settings
 
 router = APIRouter(prefix="/v1/charts", tags=["charts"])
 
 @router.post("/compute", response_model=ComputeResponse)
 def compute_chart(req: ComputeRequest):
     ephem.init_paths(os.getenv("EPHEMERIS_DIR"))
-    sidereal = (req.system == "vedic")
-    ayan = (req.options or {}).get("ayanamsha","lahiri") if sidereal else None
-    house_system = (req.options or {}).get("house_system", "placidus" if not sidereal else "whole_sign")
+    try:
+        chart_input = normalize_chart_settings(req.model_dump(mode="json"))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    options = chart_input.get("options") or {}
+    sidereal = (chart_input["system"] == "vedic")
+    ayan = options.get("ayanamsha", "lahiri") if sidereal else None
+    house_system = chart_input["house_system"]
 
     # JD
-    jd = ephem.to_jd_utc(req.date, req.time, req.place.tz)
+    jd = ephem.to_jd_utc(chart_input["date"], chart_input["time"], chart_input["place"]["tz"])
     # Positions
     pos = ephem.positions_ecliptic(jd, sidereal=sidereal, ayanamsha=ayan)
 
     # Houses / Angles
     angles, out_houses, warnings = None, None, []
-    if req.time_known:
-        hs = houses_svc.houses(jd, req.place.lat, req.place.lon, system=house_system)
+    if chart_input.get("time_known", True):
+        hs = houses_svc.houses(
+            jd,
+            chart_input["place"]["lat"],
+            chart_input["place"]["lon"],
+            system=house_system,
+            sidereal=sidereal,
+            ayanamsha=ayan or "lahiri",
+        )
         angles = {"ascendant": round(hs["asc"], 4), "mc": round(hs["mc"], 4)}
         out_houses = [{"num": i+1, "cusp_lon": round(hs["cusps"][i], 4)} for i in range(12)]
         # assign houses to bodies
@@ -49,6 +62,7 @@ def compute_chart(req: ComputeRequest):
         b = BodyOut(
             name=name,
             lon=round(p["lon"], 4),
+            lat=round(p.get("lat", 0.0), 8),
             sign=sign_name_from_lon(p["lon"]),
             house=body_house.get(name),
             retro=p["retro"],
@@ -62,13 +76,13 @@ def compute_chart(req: ComputeRequest):
     asp = aspects_svc.find_aspects(pos)
 
     # Meta & id
-    seed = f"{req.system}|{req.date}|{req.time}|{req.place.lat:.6f}|{req.place.lon:.6f}|{req.place.tz}|{house_system}|{ayan or ''}"
+    seed = f"{chart_input['system']}|{chart_input['date']}|{chart_input['time']}|{chart_input['place']['lat']:.6f}|{chart_input['place']['lon']:.6f}|{chart_input['place']['tz']}|{house_system}|{ayan or ''}"
     chart_id = "cht_" + sha256(seed.encode()).hexdigest()[:24]
 
     meta = MetaOut(
         engine="wh-ephemeris",
         engine_version=ephem.ENGINE_VERSION,
-        zodiac="sidereal" if sidereal else "tropical",
+        zodiac=chart_input["zodiac"],
         house_system=house_system,
         ayanamsha=ayan,
         backend=("moseph" if os.getenv("EPHEMERIS_BACKEND","swieph")=="moseph" else "swieph"),

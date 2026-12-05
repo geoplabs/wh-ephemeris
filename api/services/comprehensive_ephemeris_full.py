@@ -19,15 +19,17 @@ import math
 import os
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Dict, List, Any, Optional, Tuple
 from collections import defaultdict
 
 import swisseph as swe
-
-# Set Swiss Ephemeris path to current directory for asteroid files
-swe.set_ephe_path(os.getcwd())
-
 from . import ephem
+
+# Use the configured ephemeris directory in every environment. Resolve the
+# bundled data directory relative to this module when no override is supplied.
+ephem.init_paths(os.getenv("EPHEMERIS_DIR") or Path(__file__).resolve().parents[2] / "data" / "ephemeris")
+
 from . import houses as houses_svc
 from .panchang_algos import (
     compute_tithi,
