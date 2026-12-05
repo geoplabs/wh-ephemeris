@@ -335,16 +335,17 @@ async def _call_openai_mini(
         logger.warning(f"[AI_GPT6_LUNA_DEBUG] Input payload: {json.dumps(payload, ensure_ascii=False)[:200]}")
     
     try:
-        model_name = os.getenv("OPENAI_MODEL", DEFAULT_OPENAI_MODEL)
+        model_name = os.getenv("OPENAI_MODEL") or DEFAULT_OPENAI_MODEL
         response = await client.chat.completions.create(
             model=model_name,
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_content},
             ],
-            temperature=temperature,
             response_format={"type": "json_object"},
-            **chat_completion_model_options(model_name, max_tokens=max_tokens),
+            **chat_completion_model_options(
+                model_name, max_tokens=max_tokens, temperature=temperature
+            ),
         )
         
         content = response.choices[0].message.content

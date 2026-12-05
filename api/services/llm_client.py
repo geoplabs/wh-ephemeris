@@ -18,23 +18,43 @@ class LLMUnavailableError(RuntimeError):
     """Raised when the OpenAI client cannot be initialized."""
 
 
-DEFAULT_OPENAI_MODEL = "gpt-6-luna"
+DEFAULT_OPENAI_MODEL = (
+    os.getenv("DEFAULT_OPENAI_MODEL", "gpt-6-luna").strip() or "gpt-6-luna"
+)
+_GPT6_LUNA_CHAT_MODEL = "gpt-6-luna"
+_GPT6_LUNA_REASONING_EFFORTS = {"none", "low", "medium", "high", "xhigh", "max"}
 
 
 def chat_completion_model_options(
-    model_name: str, max_tokens: int | None = None
+    model_name: str,
+    max_tokens: int | None = None,
+    *,
+    temperature: float = 0.7,
 ) -> dict[str, object]:
     """Return Chat Completions options compatible with the selected model."""
-    if model_name == DEFAULT_OPENAI_MODEL:
+    if model_name.strip().lower() == _GPT6_LUNA_CHAT_MODEL:
         # GPT-6 Luna supports Chat Completions with reasoning_effort="none".
         # extra_body keeps this usable with the OpenAI SDK version pinned in Docker.
-        extra_body: dict[str, object] = {"reasoning_effort": "none"}
+        reasoning_effort = os.getenv("OPENAI_REASONING_EFFORT", "none").strip().lower() or "none"
+        if reasoning_effort not in _GPT6_LUNA_REASONING_EFFORTS:
+            allowed = ", ".join(sorted(_GPT6_LUNA_REASONING_EFFORTS))
+            raise LLMUnavailableError(
+                f"Invalid OPENAI_REASONING_EFFORT={reasoning_effort!r}; expected one of: {allowed}"
+            )
+        extra_body: dict[str, object] = {"reasoning_effort": reasoning_effort}
         if max_tokens is not None:
             # Newer reasoning models use max_completion_tokens. Forward the
             # caller's per-request limit; this wrapper does not impose a cap.
             extra_body["max_completion_tokens"] = max_tokens
-        return {"extra_body": extra_body}
-    return {"max_tokens": max_tokens} if max_tokens is not None else {}
+        options: dict[str, object] = {"extra_body": extra_body}
+        # Reasoning effort above "none" is incompatible with temperature.
+        if reasoning_effort == "none":
+            options["temperature"] = temperature
+        return options
+    options = {"temperature": temperature}
+    if max_tokens is not None:
+        options["max_tokens"] = max_tokens
+    return options
 
 
 def _client() -> AsyncOpenAI:
@@ -63,7 +83,7 @@ async def generate_section_text_with_metadata(
     """Generate text and return the model ID reported by the API."""
 
     client = _client()
-    model_name = model or os.getenv("OPENAI_MODEL", DEFAULT_OPENAI_MODEL)
+    model_name = model or os.getenv("OPENAI_MODEL") or DEFAULT_OPENAI_MODEL
     try:
         result = await client.chat.completions.create(
             model=model_name,
@@ -71,9 +91,10 @@ async def generate_section_text_with_metadata(
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            temperature=0.7,
             **({"response_format": response_format} if response_format else {}),
-            **chat_completion_model_options(model_name, max_tokens=max_tokens),
+            **chat_completion_model_options(
+                model_name, max_tokens=max_tokens, temperature=0.7
+            ),
         )
     except Exception as exc:  # pragma: no cover - network interaction
         # Provide more specific error messages

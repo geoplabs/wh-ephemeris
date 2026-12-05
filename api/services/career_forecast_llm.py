@@ -14,13 +14,15 @@ from .llm_client import (
 
 
 def career_forecast_model() -> str:
-    return os.getenv(
+    for env_name in (
         "CAREER_FORECAST_LLM_MODEL",
-        os.getenv(
-            "COMPATIBILITY_LLM_MODEL",
-            os.getenv("OPENAI_MODEL", DEFAULT_OPENAI_MODEL),
-        ),
-    )
+        "COMPATIBILITY_LLM_MODEL",
+        "OPENAI_MODEL",
+    ):
+        configured = os.getenv(env_name)
+        if configured and configured.strip():
+            return configured.strip()
+    return DEFAULT_OPENAI_MODEL
 
 
 async def generate_career_forecast_interpretation(

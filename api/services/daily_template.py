@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 
 TEMPLATE_VERSION = os.getenv("DAILY_TEMPLATE_VERSION", "v1.0")
 TEMPLATE_LANG = os.getenv("DAILY_TEMPLATE_LANG", "en")
-TEMPLATE_MODEL = os.getenv("DAILY_TEMPLATE_MODEL", DEFAULT_OPENAI_MODEL)
+TEMPLATE_MODEL = os.getenv("DAILY_TEMPLATE_MODEL", "").strip() or DEFAULT_OPENAI_MODEL
 CACHE_TTL_SECONDS = int(os.getenv("DAILY_TEMPLATE_CACHE_TTL", str(60 * 60 * 72)))
 CACHE_CONTROL_HEADER = "private, max-age=300, stale-while-revalidate=600"
 LOCK_TTL_SECONDS = 30
@@ -1500,8 +1500,7 @@ def _render_with_llm(
         response = client.chat.completions.create(
             model=TEMPLATE_MODEL,
             messages=messages,
-            temperature=0.2,
-            **chat_completion_model_options(TEMPLATE_MODEL),
+            **chat_completion_model_options(TEMPLATE_MODEL, temperature=0.2),
         )
     except Exception:  # pragma: no cover - network failures
         logger.exception("daily_template_llm_call_failed")

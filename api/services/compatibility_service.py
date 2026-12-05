@@ -19,8 +19,17 @@ import os
 from datetime import datetime
 from typing import Dict, Any, List, Tuple, Optional
 
+from .llm_client import (
+    DEFAULT_OPENAI_MODEL,
+    generate_section_text,
+    LLMUnavailableError as LLMError,
+)
+
 # P1: Configurable LLM settings (can be overridden via env vars)
-DEFAULT_LLM_MODEL = os.getenv("COMPATIBILITY_LLM_MODEL", "gpt-6-luna")
+DEFAULT_LLM_MODEL = (
+    os.getenv("COMPATIBILITY_LLM_MODEL", DEFAULT_OPENAI_MODEL).strip()
+    or DEFAULT_OPENAI_MODEL
+)
 DEFAULT_LLM_MAX_TOKENS = int(os.getenv("COMPATIBILITY_LLM_MAX_TOKENS", "2000"))
 
 from .compatibility_engine import synastry, aggregate_score, natal_positions
@@ -31,7 +40,6 @@ from .compatibility_helpers import (
     get_zodiac_aspect_bonus,
     calculate_planet_sign_compatibility,
 )
-from .llm_client import generate_section_text, LLMUnavailableError as LLMError
 from .compatibility_qa_editor import (
     qa_edit_basic_compatibility_response,
     qa_edit_advanced_compatibility_response,
