@@ -1,11 +1,17 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 from typing import Optional, Dict, Any
 
 from ..schemas.charts import ChartInput
 from ..schemas.yearly_viewmodel import YearlyViewModel
 from ..services.orchestrators.yearly_full import build_viewmodel
-from ..jobs.queue import enqueue_report_job
+from ..jobs.queue import enqueue_report_job_with_access
+from ..schemas.reports import ReportSubmissionStatus
+from ..services.report_access import (
+    InvalidReportIdentity,
+    guest_access_path,
+    report_submission_identity,
+)
 
 router = APIRouter(prefix="/v1/yearly", tags=["yearly"])
 
@@ -78,22 +84,34 @@ class YearlyReportRequest(YearlyFullRequest):
     idempotency_key: Optional[str] = None
 
 
-@router.post("/full/report")
-def yearly_full_report(req: YearlyReportRequest):
-    vm = build_viewmodel(
-        req.chart_input.model_dump(),
-        req.options,
-        name=req.name,
-        place_label=req.place_label,
-        include_interpretation=req.include_interpretation,
-        include_dasha=req.include_dasha,
-    )
-    rid = enqueue_report_job(
+@router.post("/full/report", response_model=ReportSubmissionStatus)
+def yearly_full_report(request: Request, req: YearlyReportRequest):
+    try:
+        identity = report_submission_identity(request)
+    except InvalidReportIdentity as exc:
+        raise HTTPException(
+            status_code=401, detail="Invalid registered-account assertion."
+        ) from exc
+    rid, guest_token = enqueue_report_job_with_access(
         {
             "product": "full_yearly_pdf",
-            "viewmodel": vm,
+            "yearly_full_request": {
+                "chart_input": req.chart_input.model_dump(mode="json"),
+                "options": req.options,
+                "name": req.name,
+                "place_label": req.place_label,
+                "include_interpretation": req.include_interpretation,
+                "include_dasha": req.include_dasha,
+            },
             "branding": req.branding or {},
             "idempotency_key": req.idempotency_key,
-        }
+        },
+        owner_scope_hash=identity.owner_scope_hash,
+        issue_guest_access=identity.is_guest,
     )
-    return {"report_id": rid, "status": "queued"}
+    return ReportSubmissionStatus(
+        report_id=rid,
+        status="queued",
+        download_url=f"/v1/reports/{rid}/download",
+        guest_access_url=guest_access_path(rid, guest_token) if guest_token else None,
+    )

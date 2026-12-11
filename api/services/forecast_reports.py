@@ -81,8 +81,8 @@ def _report_storage_key(report_id: str, owner_segment: Optional[str]) -> str:
     return base
 
 
-@lru_cache(maxsize=1)
-def _get_s3_client():  # pragma: no cover - exercised via integration tests
+@lru_cache(maxsize=2)
+def _get_s3_client(endpoint_override: Optional[str] = None):  # pragma: no cover - exercised via integration tests
     if not _should_use_s3():
         return None
     bucket = _s3_bucket()
@@ -101,9 +101,29 @@ def _get_s3_client():  # pragma: no cover - exercised via integration tests
     signature = os.getenv("AWS_S3_SIGNATURE_VERSION", "s3v4")
 
     session = boto3.session.Session()
-    kwargs: Dict[str, Any] = {"region_name": region, "config": Config(signature_version=signature)}
-    if endpoint:
+    kwargs: Dict[str, Any] = {"region_name": region}
+    if endpoint_override:
+        # LocalStack's internal endpoint is used for uploads. A second client
+        # can sign download links against the host-visible endpoint (for
+        # example, localhost:4566) without changing the upload client.
+        kwargs["endpoint_url"] = endpoint_override
+        kwargs["config"] = Config(
+            signature_version=signature,
+            s3={"addressing_style": "path"},
+        )
+    elif endpoint:
+        # Custom S3 endpoints commonly do not provide wildcard DNS for
+        # bucket-prefixed hosts (for example, bucket.localstack-report).
+        # Path-style addressing keeps both API and worker requests on the
+        # configured LocalStack/custom endpoint. AWS production has no custom
+        # endpoint and retains the SDK's default addressing behavior.
+        kwargs["config"] = Config(
+            signature_version=signature,
+            s3={"addressing_style": "path"},
+        )
         kwargs["endpoint_url"] = endpoint
+    else:
+        kwargs["config"] = Config(signature_version=signature)
 
     access = os.getenv("AWS_ACCESS_KEY_ID")
     secret = os.getenv("AWS_SECRET_ACCESS_KEY")
@@ -156,7 +176,8 @@ def _resolve_download_url(
     if base_url:
         return f"{base_url.rstrip('/')}/{key}"
 
-    client = _get_s3_client()
+    public_endpoint = (os.getenv("REPORTS_S3_PUBLIC_ENDPOINT_URL") or "").strip()
+    client = _get_s3_client(public_endpoint) if public_endpoint else _get_s3_client()
     bucket = _s3_bucket()
     if storage_key and client and bucket:
         try:

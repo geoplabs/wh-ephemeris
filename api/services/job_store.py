@@ -21,12 +21,51 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, Iterator, Optional
 
+from .job_store_interface import ReportJobStore
+
 
 def _default_db_path() -> Path:
     configured = os.getenv("REPORT_JOB_STORE_PATH")
     if configured:
         return Path(configured).expanduser()
     return Path(os.getenv("HOME", "/opt/app")) / "data" / "report-state" / "report_jobs.sqlite3"
+
+
+def _build_report_job_store() -> ReportJobStore:
+    backend = (os.getenv("REPORT_JOB_STORE_BACKEND") or "sqlite").strip().casefold()
+    if backend in {"sqlite", "local"}:
+        return JobStore()
+    if backend != "dynamodb":
+        raise RuntimeError(f"Unsupported REPORT_JOB_STORE_BACKEND: {backend}")
+    process_role = (os.getenv("REPORT_PROCESS_ROLE") or "api").strip().casefold()
+    if process_role not in {"api", "worker"}:
+        raise RuntimeError("REPORT_PROCESS_ROLE must be either 'api' or 'worker'.")
+    if process_role == "api":
+        if os.getenv("AUTH_ENABLED", "false").strip().casefold() != "true":
+            raise RuntimeError("DynamoDB report storage requires AUTH_ENABLED=true.")
+        if not any(value.strip() for value in os.getenv("API_KEYS", "").split(",")):
+            raise RuntimeError("DynamoDB report storage requires a configured API_KEYS value.")
+        identity_secret = os.getenv("REPORT_IDENTITY_HMAC_SECRET", "")
+        if len(identity_secret.encode("utf-8")) < 32:
+            raise RuntimeError(
+                "DynamoDB report storage requires REPORT_IDENTITY_HMAC_SECRET with at least 32 bytes."
+            )
+        owner_secret = os.getenv("REPORT_OWNER_SCOPE_SECRET", "")
+        if len(owner_secret.encode("utf-8")) < 32:
+            raise RuntimeError(
+                "DynamoDB report storage requires a stable REPORT_OWNER_SCOPE_SECRET with at least 32 bytes."
+            )
+    table_name = (os.getenv("REPORT_JOBS_TABLE") or "").strip()
+    bucket = (os.getenv("S3_BUCKET") or "").strip()
+    try:
+        lease_seconds = int(os.getenv("REPORT_JOB_LEASE_SECONDS", "300"))
+    except ValueError as exc:
+        raise RuntimeError("REPORT_JOB_LEASE_SECONDS must be an integer.") from exc
+    from .dynamodb_job_store import DynamoDBReportJobStore
+
+    return DynamoDBReportJobStore(
+        table_name, artifact_bucket=bucket, lease_seconds=lease_seconds
+    )
 
 
 class JobStore:
@@ -119,6 +158,17 @@ class JobStore:
             ).fetchone()
         return row["report_id"] if row else None
 
+    def list_for_owner(
+        self,
+        owner_scope_hash: str,
+        *,
+        limit: int = 25,
+        cursor: str | None = None,
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        """Account listing is only enabled by the owner-scoped DynamoDB store."""
+        del owner_scope_hash, limit, cursor
+        raise NotImplementedError("Account report listing requires the DynamoDB backend.")
+
     def create(
         self,
         payload: dict,
@@ -193,8 +243,15 @@ class JobStore:
             connection.commit()
         return report_id
 
-    def update(self, rid: str, **patch: Any) -> None:
+    def update(
+        self, rid: str, *, lease_token: str | None = None, **patch: Any
+    ) -> None:
         """Atomically update job metadata from the API or renderer process."""
+
+        # SQLite has one shared process-local worker queue and does not need
+        # lease fencing. Accepting the keyword keeps the renderer interface
+        # compatible with the durable DynamoDB worker.
+        del lease_token
 
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -217,8 +274,10 @@ class JobStore:
             )
             connection.commit()
 
-    def claim(self, rid: str) -> bool:
+    def claim(self, rid: str, *, lease_token: str | None = None) -> bool:
         """Atomically move a queued job to processing in only one worker."""
+
+        del lease_token
 
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -241,17 +300,49 @@ class JobStore:
             connection.commit()
         return claimed
 
-    def heartbeat(self, rid: str) -> None:
+    def heartbeat(self, rid: str, *, lease_token: str | None = None) -> bool:
         """Refresh a processing lease without rewriting its report payload."""
+        del lease_token
         with self._connect() as connection:
-            connection.execute(
+            cursor = connection.execute(
                 "UPDATE report_jobs SET heartbeat_at = ? "
                 "WHERE report_id = ? AND status = 'processing'",
                 (time.time(), rid),
             )
+            return cursor.rowcount == 1
 
-    def store_career_report_json(self, rid: str, report_json: dict) -> None:
+    def get_worker_state(self, rid: str) -> Optional[dict[str, Any]]:
+        """Return the small state shape used by the queue consumer."""
+        job = self.get(rid)
+        if not job:
+            return None
+        return {"status": job.get("status"), "lease_token": None, "lease_expires_at": None}
+
+    def fail_attempt(
+        self,
+        rid: str,
+        *,
+        lease_token: str,
+        error: str,
+        terminal: bool,
+        max_attempts: int = 5,
+    ) -> None:
+        """Persist a retryable failure or a terminal error for interface parity."""
+        del lease_token, max_attempts
+        if terminal:
+            self.update(rid, status="error", error=error, payload=None)
+        else:
+            self.update(rid, status="queued", error=None)
+
+    def store_career_report_json(
+        self,
+        rid: str,
+        report_json: dict,
+        *,
+        lease_token: str | None = None,
+    ) -> None:
         """Persist the validated JSON separately from frequently read job state."""
+        del lease_token
         serialized = json.dumps(report_json, separators=(",", ":"), default=str)
         with self._connect() as connection:
             connection.execute(
@@ -270,8 +361,17 @@ class JobStore:
             return None
         return json.loads(row["career_report_json"])
 
-    def store_report_output(self, rid: str, output_type: str, output: dict) -> None:
+    def store_report_output(
+        self,
+        rid: str,
+        output_type: str,
+        output: dict,
+        *,
+        lease_token: str | None = None,
+    ) -> None:
         """Persist a structured report output independently from job metadata."""
+
+        del lease_token
 
         serialized = json.dumps(output, separators=(",", ":"), default=str)
         with self._connect() as connection:
@@ -358,4 +458,4 @@ class JobStore:
 
 # Shared by API routes and the in-process worker; SQLite makes the underlying
 # records visible across Uvicorn worker processes as well.
-STORE = JobStore()
+STORE: ReportJobStore = _build_report_job_store()

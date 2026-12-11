@@ -4,6 +4,16 @@ from .dashas import DashaComputeRequest, DashaComputeResponse
 from .transits import TransitsComputeRequest, TransitsComputeResponse
 
 from .reports import ReportCreateRequest, ReportStatus, Branding
+from .report_jobs import (
+    ReportArtifactPointer,
+    ReportJobRecord,
+    ReportJobState,
+    ReportOutboxRecord,
+    ReportOutboxState,
+    ReportQueueMessage,
+    public_report_status,
+    validate_report_job_transition,
+)
 
 from .forecasts import (
     YearlyForecastRequest,

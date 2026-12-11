@@ -356,6 +356,23 @@ resource "aws_iam_role_policy" "ecs_task_ssm" {
   })
 }
 
+resource "aws_iam_role_policy" "ecs_task_reports_s3" {
+  name = "${local.project_name}-${var.environment}-reports-s3"
+  role = aws_iam_role.ecs_task.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "WriteAndReadReportObjects"
+        Effect   = "Allow"
+        Action   = ["s3:PutObject", "s3:GetObject"]
+        Resource = "${aws_s3_bucket.assets.arn}/reports/*"
+      }
+    ]
+  })
+}
+
 resource "aws_ssm_parameter" "db_host" {
   name  = "/wh-ephemeris/${var.environment}/db/host"
   type  = "String"
@@ -522,8 +539,11 @@ resource "aws_ecs_cluster" "main" {
   name = "${local.project_name}-${var.environment}"
 
   setting {
-    name  = "containerInsights"
-    value = var.enable_container_insights ? "enabled" : "disabled"
+    name = "containerInsights"
+    # Container Insights supplies worker RunningTaskCount metrics for the
+    # Phase 5 dashboard and queued-without-capacity alarm. It remains off for
+    # ordinary deployments that do not enable the on-demand report worker.
+    value = (var.enable_container_insights || var.enable_on_demand_report_worker) ? "enabled" : "disabled"
   }
 
   tags = local.tags
@@ -551,7 +571,14 @@ resource "aws_ecs_task_definition" "app" {
         }
       ]
       environment = [
-        for key, value in var.app_environment : {
+        for key, value in merge(var.app_environment, {
+          AWS_REGION            = data.aws_region.current.name
+          S3_BUCKET             = aws_s3_bucket.assets.bucket
+          REPORTS_USE_S3        = "true"
+          REPORTS_S3_PREFIX     = "reports"
+          REPORTS_S3_ACL        = "private"
+          REPORTS_PRESIGNED_TTL = "86400"
+          }) : {
           name  = key
           value = value
         }

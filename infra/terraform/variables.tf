@@ -219,7 +219,140 @@ variable "redis_node_type" {
 }
 
 variable "enable_container_insights" {
-  description = "Enable ECS container insights"
+  description = "Enable ECS Container Insights even when the on-demand worker is disabled. The worker enables it automatically for task-count monitoring."
+  type        = bool
+  default     = true
+}
+
+variable "enable_on_demand_report_worker" {
+  description = "Create the opt-in report queue, DynamoDB job store, dispatcher, and separate on-demand ECS worker. Keep disabled until the durable API/application integrations are ready."
+  type        = bool
+  default     = false
+}
+
+variable "report_worker_cpu" {
+  description = "Fargate CPU units for the separate report worker (1 vCPU by default)."
+  type        = number
+  default     = 1024
+
+  validation {
+    condition     = var.report_worker_cpu == 1024
+    error_message = "The initial report worker is intentionally capped at 1 vCPU."
+  }
+}
+
+variable "report_worker_memory" {
+  description = "Fargate memory in MiB for the separate report worker (2 GiB by default)."
+  type        = number
+  default     = 2048
+
+  validation {
+    condition     = var.report_worker_memory == 2048
+    error_message = "The initial report worker is intentionally sized at 2 GiB."
+  }
+}
+
+variable "report_queue_visibility_timeout_seconds" {
+  description = "Initial SQS report visibility timeout; the worker renews it while a report is active."
+  type        = number
+  default     = 300
+
+  validation {
+    condition     = var.report_queue_visibility_timeout_seconds >= 30 && var.report_queue_visibility_timeout_seconds <= 43200
+    error_message = "SQS report visibility timeout must be between 30 seconds and 12 hours."
+  }
+}
+
+variable "report_queue_max_receive_count" {
+  description = "Receives before SQS moves a failed report message to the DLQ."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = var.report_queue_max_receive_count >= 1 && var.report_queue_max_receive_count <= 1000
+    error_message = "Report queue max receive count must be between 1 and 1,000."
+  }
+}
+
+variable "report_worker_scale_out_cooldown_seconds" {
+  description = "Initial cooldown after scaling the report worker out; tune after measuring Fargate startup and queue wait."
+  type        = number
+  default     = 60
+
+  validation {
+    condition     = var.report_worker_scale_out_cooldown_seconds >= 0 && var.report_worker_scale_out_cooldown_seconds <= 3600
+    error_message = "Report worker scale-out cooldown must be between 0 and 3,600 seconds."
+  }
+}
+
+variable "report_worker_scale_in_cooldown_seconds" {
+  description = "Cooldown after scaling in the report worker; queue-empty evaluation also adds a sustained drain period."
+  type        = number
+  default     = 300
+
+  validation {
+    condition     = var.report_worker_scale_in_cooldown_seconds >= 0 && var.report_worker_scale_in_cooldown_seconds <= 3600
+    error_message = "Report worker scale-in cooldown must be between 0 and 3,600 seconds."
+  }
+}
+
+variable "report_worker_scale_in_evaluation_periods" {
+  description = "Consecutive one-minute queue-empty periods required before scaling the worker to zero."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = var.report_worker_scale_in_evaluation_periods >= 3 && var.report_worker_scale_in_evaluation_periods <= 30
+    error_message = "Report worker scale-in evaluation must be between 3 and 30 one-minute periods."
+  }
+}
+
+variable "report_queue_oldest_age_alarm_seconds" {
+  description = "Queue age that raises an operational alarm; the initial value is a conservative cold-start threshold."
+  type        = number
+  default     = 900
+
+  validation {
+    condition     = var.report_queue_oldest_age_alarm_seconds >= 60 && var.report_queue_oldest_age_alarm_seconds <= 86400
+    error_message = "Report queue age alarm must be between 60 seconds and 24 hours."
+  }
+}
+
+variable "report_queue_depth_alarm_messages" {
+  description = "Visible queue depth that raises an operational backlog warning for the single-task worker."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = var.report_queue_depth_alarm_messages >= 1 && var.report_queue_depth_alarm_messages <= 100000
+    error_message = "Report queue depth alarm must be between 1 and 100,000 messages."
+  }
+}
+
+variable "report_queue_inflight_alarm_messages" {
+  description = "In-flight message count that raises a warning; more than one is unexpected for the single-task worker."
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.report_queue_inflight_alarm_messages >= 1 && var.report_queue_inflight_alarm_messages <= 100000
+    error_message = "Report queue in-flight alarm must be between 1 and 100,000 messages."
+  }
+}
+
+variable "report_job_duration_alarm_ms" {
+  description = "Maximum single-attempt report duration before raising an operational alarm; tune from production p95/p99."
+  type        = number
+  default     = 1800000
+
+  validation {
+    condition     = var.report_job_duration_alarm_ms >= 60000 && var.report_job_duration_alarm_ms <= 86400000
+    error_message = "Report duration alarm must be between one minute and 24 hours in milliseconds."
+  }
+}
+
+variable "report_job_table_deletion_protection" {
+  description = "Protect the durable report job table from accidental deletion."
   type        = bool
   default     = true
 }

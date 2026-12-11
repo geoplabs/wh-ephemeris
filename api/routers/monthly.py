@@ -1,12 +1,17 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 from typing import Optional, Dict, Any
 
 from ..schemas.charts import ChartInput
 from ..schemas.monthly_viewmodel import MonthlyViewModel
 from ..services.orchestrators.monthly_full import build_viewmodel
-from ..jobs.queue import enqueue_report_job
-from ..services.mini_calendar_svg import mini_calendar_svg
+from ..jobs.queue import enqueue_report_job_with_access
+from ..schemas.reports import ReportSubmissionStatus
+from ..services.report_access import (
+    InvalidReportIdentity,
+    guest_access_path,
+    report_submission_identity,
+)
 
 router = APIRouter(prefix="/v1/monthly", tags=["monthly"])
 
@@ -81,29 +86,35 @@ class MonthlyReportRequest(MonthlyFullRequest):
     idempotency_key: Optional[str] = None
 
 
-@router.post("/full/report")
-def monthly_full_report(req: MonthlyReportRequest):
-    vm = build_viewmodel(
-        req.chart_input.model_dump(),
-        req.options,
-        name=req.name,
-        place_label=req.place_label,
-        include_interpretation=req.include_interpretation,
-        include_dasha=req.include_dasha,
-    )
+@router.post("/full/report", response_model=ReportSubmissionStatus)
+def monthly_full_report(request: Request, req: MonthlyReportRequest):
+    try:
+        identity = report_submission_identity(request)
+    except InvalidReportIdentity as exc:
+        raise HTTPException(
+            status_code=401, detail="Invalid registered-account assertion."
+        ) from exc
     brand = req.branding or {}
-    primary = brand.get("primary_hex")
-    if primary:
-        year = vm["header"]["year"]
-        month = vm["header"]["month"]
-        marked = [int(d["date"].split("-")[2]) for d in vm["key_dates"]]
-        vm["assets"]["mini_calendar_svg"] = mini_calendar_svg(year, month, marked, primary=primary)
-    rid = enqueue_report_job(
+    rid, guest_token = enqueue_report_job_with_access(
         {
             "product": "full_monthly_pdf",
-            "viewmodel": vm,
+            "monthly_full_request": {
+                "chart_input": req.chart_input.model_dump(mode="json"),
+                "options": req.options,
+                "name": req.name,
+                "place_label": req.place_label,
+                "include_interpretation": req.include_interpretation,
+                "include_dasha": req.include_dasha,
+            },
             "branding": brand,
             "idempotency_key": req.idempotency_key,
-        }
+        },
+        owner_scope_hash=identity.owner_scope_hash,
+        issue_guest_access=identity.is_guest,
     )
-    return {"report_id": rid, "status": "queued"}
+    return ReportSubmissionStatus(
+        report_id=rid,
+        status="queued",
+        download_url=f"/v1/reports/{rid}/download",
+        guest_access_url=guest_access_path(rid, guest_token) if guest_token else None,
+    )

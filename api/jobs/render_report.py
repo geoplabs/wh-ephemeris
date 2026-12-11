@@ -1,9 +1,12 @@
 """Background worker that builds and renders PDF reports in-process."""
 
 import asyncio
+import json
 import logging
+import re
 import threading
 import traceback
+from dataclasses import dataclass, field
 from queue import Empty
 from datetime import date, datetime
 from pathlib import Path
@@ -12,6 +15,7 @@ from typing import Dict, Any
 
 from ..services.inproc_queue import Q
 from ..services.job_store import STORE
+from ..services.dynamodb_job_store import ReportJobLeaseLost
 from ..services.pdf_renderer import (
     render_career_forecast_pdf,
     render_western_natal_pdf,
@@ -49,6 +53,56 @@ if not _timing_logger.handlers:
     _timing_handler.setLevel(logging.INFO)
     _timing_handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
     _timing_logger.addHandler(_timing_handler)
+
+
+@dataclass
+class _ClaimedReportJob:
+    report_id: str
+    lease_token: str
+    receive_count: int
+    max_receive_count: int
+    completion: threading.Event = field(default_factory=threading.Event)
+
+
+def enqueue_claimed_report_job(
+    report_id: str,
+    *,
+    lease_token: str,
+    receive_count: int,
+    max_receive_count: int = 5,
+) -> threading.Event:
+    """Submit an already claimed durable job to the shared report renderer."""
+    if not re.fullmatch(r"[a-f0-9]{32,64}", lease_token):
+        raise ValueError("Invalid durable report lease token.")
+    item = _ClaimedReportJob(
+        report_id=report_id,
+        lease_token=lease_token,
+        receive_count=max(1, int(receive_count)),
+        max_receive_count=max(1, int(max_receive_count)),
+    )
+    Q.put(item)
+    return item.completion
+
+
+def _report_pdf_path(
+    report_id: str, owner_segment: str | None, lease_token: str | None
+) -> Path:
+    report_dir = _ASSETS_BASE / owner_segment if owner_segment else _ASSETS_BASE
+    if lease_token:
+        report_dir = report_dir / "attempts" / lease_token
+    report_dir.mkdir(parents=True, exist_ok=True)
+    return report_dir / f"{report_id}.pdf"
+
+
+def _report_attempt_storage_key(
+    report_id: str, owner_segment: str | None, lease_token: str | None
+) -> str:
+    storage_key = _report_storage_key(report_id, owner_segment)
+    if not lease_token:
+        return storage_key
+    parent, filename = storage_key.rsplit("/", 1) if "/" in storage_key else ("", storage_key)
+    attempt = f"attempts/{lease_token}/{filename}"
+    return f"{parent}/{attempt}" if parent else attempt
 
 
 def _natal_birth_time_label(chart_input: Dict[str, Any]) -> str:
@@ -100,6 +154,50 @@ def _log_western_yearly_timing(
     )
 
 
+def _emit_report_worker_metrics(
+    report_id: str,
+    product: str,
+    outcome: str,
+    duration_ms: float,
+) -> None:
+    """Emit low-cardinality CloudWatch Embedded Metric Format for durable jobs."""
+    safe_product = re.sub(r"[^A-Za-z0-9_.-]", "_", product or "unknown")[:64]
+    safe_outcome = (
+        outcome
+        if outcome in {"completed", "failed", "retry", "stale_lease"}
+        else "failed"
+    )
+    namespace = os.getenv(
+        "REPORT_WORKER_METRIC_NAMESPACE", "WhatHoroscope/ReportWorker"
+    )
+    event = {
+        "_aws": {
+            "Timestamp": int(wall_time() * 1000),
+            "CloudWatchMetrics": [
+                {
+                    "Namespace": namespace,
+                    "Dimensions": [[], ["Product", "Outcome"]],
+                    "Metrics": [
+                        {"Name": "ReportJobDurationMs", "Unit": "Milliseconds"},
+                        {"Name": "TerminalReportFailures", "Unit": "Count"},
+                        {"Name": "RetryableReportFailures", "Unit": "Count"},
+                    ],
+                }
+            ],
+        },
+        "event": "REPORT_JOB_METRICS",
+        "report_id": report_id,
+        "Product": safe_product,
+        "Outcome": safe_outcome,
+        "ReportJobDurationMs": max(0.0, float(duration_ms)),
+        "TerminalReportFailures": 1 if safe_outcome == "failed" else 0,
+        "RetryableReportFailures": 1 if safe_outcome == "retry" else 0,
+    }
+    # EMF must be a standalone JSON log event; logging's timestamp/level prefix
+    # would prevent CloudWatch from extracting the metrics.
+    print(json.dumps(event, separators=(",", ":")), flush=True)
+
+
 def _start_western_yearly_timing(
     report_id: str,
     stage: str,
@@ -114,14 +212,19 @@ def _start_western_yearly_timing(
     )
 
 
-def _start_job_heartbeat(rid: str) -> tuple[threading.Event, threading.Thread]:
+def _start_job_heartbeat(
+    rid: str, lease_token: str | None = None
+) -> tuple[threading.Event, threading.Thread]:
     """Keep a processing lease alive while calculations, LLM, or rendering run."""
     stop = threading.Event()
 
     def pulse() -> None:
         while not stop.wait(_JOB_HEARTBEAT_SECONDS):
             try:
-                STORE.heartbeat(rid)
+                still_owned = STORE.heartbeat(rid, lease_token=lease_token)
+                if not still_owned:
+                    logger.error("REPORT_JOB_LEASE_LOST report_id=%s", rid)
+                    return
             except Exception:
                 # A transient metadata-store error should not terminate the
                 # report worker; the next pulse retries the lease refresh.
@@ -146,16 +249,21 @@ def _build_payload(chart_req: Dict[str, Any]) -> Dict[str, Any]:
 def worker_loop() -> None:
     while True:
         try:
-            rid = Q.get(timeout=2)
+            queue_item = Q.get(timeout=2)
         except Empty:
             # Queues are process-local, while SQLite is shared. Polling lets
             # any live worker pick up a job if the API process that enqueued it
             # exits before its local queue is consumed.
-            for stale_id in STORE.requeue_stale_processing(_JOB_LEASE_SECONDS):
-                Q.put(stale_id)
-            for pending_id in STORE.queued_ids():
-                Q.put(pending_id)
+            if (os.getenv("REPORT_JOB_STORE_BACKEND") or "sqlite").strip().casefold() != "dynamodb":
+                for stale_id in STORE.requeue_stale_processing(_JOB_LEASE_SECONDS):
+                    Q.put(stale_id)
+                for pending_id in STORE.queued_ids():
+                    Q.put(pending_id)
             continue
+        external_job = queue_item if isinstance(queue_item, _ClaimedReportJob) else None
+        rid = external_job.report_id if external_job else str(queue_item)
+        lease_token = external_job.lease_token if external_job else None
+        receive_count = external_job.receive_count if external_job else None
         heartbeat_stop = None
         heartbeat_thread = None
         worker_started_at = None
@@ -163,18 +271,29 @@ def worker_loop() -> None:
         western_yearly_timing = False
         yearly_llm_enabled = False
         current_stage = "claim"
+        product_name = "unknown"
+        job_outcome = "failed"
         try:
             # Multiple API workers may restore the same queued ID at startup.
             # Claiming in the shared store ensures only one renders it.
-            if not STORE.claim(rid):
+            if external_job:
+                state = STORE.get_worker_state(rid)
+                if (
+                    not state
+                    or state.get("status") != "processing"
+                    or state.get("lease_token") != lease_token
+                ):
+                    continue
+            elif not STORE.claim(rid):
                 continue
             worker_started_at = perf_counter()
-            heartbeat_stop, heartbeat_thread = _start_job_heartbeat(rid)
+            heartbeat_stop, heartbeat_thread = _start_job_heartbeat(rid, lease_token)
             job = STORE.get(rid)
             if not job:
                 continue
             payload = job["payload"]
             product = payload["product"]
+            product_name = str(product)
             yearly_request_data = payload.get("yearly_forecast_request") or {}
             yearly_chart_data = yearly_request_data.get("chart_input") or {}
             western_yearly_timing = (
@@ -201,7 +320,7 @@ def worker_loop() -> None:
             ci = payload.get("chart_input")
             brand = payload.get("branding") or {}
             options = payload.get("options") or {}
-            out = _ASSETS_BASE / f"{rid}.pdf"
+            out = _report_pdf_path(rid, payload.get("owner_segment"), lease_token)
             if product == "western_natal_pdf":
                 data = _build_payload(payload)
                 render_western_natal_pdf(data, str(out), branding=brand)
@@ -331,9 +450,7 @@ def worker_loop() -> None:
                         language=natal_request.options.language,
                     )
                 owner_segment = payload.get("owner_segment")
-                report_dir = _ASSETS_BASE / owner_segment if owner_segment else _ASSETS_BASE
-                report_dir.mkdir(parents=True, exist_ok=True)
-                out = report_dir / f"{rid}.pdf"
+                out = _report_pdf_path(rid, owner_segment, lease_token)
                 render_natal_report_pdf(vm, out, branding=brand)
             elif product == "career_forecast_pdf":
                 career_forecast = payload.get("career_forecast")
@@ -357,9 +474,7 @@ def worker_loop() -> None:
                         )
                     )
                 owner_segment = payload.get("owner_segment")
-                report_dir = _ASSETS_BASE / owner_segment if owner_segment else _ASSETS_BASE
-                report_dir.mkdir(parents=True, exist_ok=True)
-                out = report_dir / f"{rid}.pdf"
+                out = _report_pdf_path(rid, owner_segment, lease_token)
                 report_json = (
                     (career_forecast.get("report_content") or {}).get("l3_contract")
                 )
@@ -367,7 +482,9 @@ def worker_loop() -> None:
                     # Keep the validated JSON endpoint usable without retaining
                     # the full chart, forecast, and interpretation payload in
                     # frequently polled job metadata.
-                    STORE.store_career_report_json(rid, report_json)
+                    STORE.store_career_report_json(
+                        rid, report_json, lease_token=lease_token
+                    )
                 render_career_forecast_pdf(
                     career_forecast, str(out), branding=brand
                 )
@@ -415,6 +532,7 @@ def worker_loop() -> None:
                     rid,
                     "yearly_forecast",
                     yearly_report.model_dump(mode="json"),
+                    lease_token=lease_token,
                 )
                 if western_yearly_timing:
                     _log_western_yearly_timing(
@@ -424,9 +542,7 @@ def worker_loop() -> None:
                         llm_enabled=yearly_llm_enabled,
                     )
                 owner_segment = payload.get("owner_segment")
-                report_dir = _ASSETS_BASE / owner_segment if owner_segment else _ASSETS_BASE
-                report_dir.mkdir(parents=True, exist_ok=True)
-                out = report_dir / f"{rid}.pdf"
+                out = _report_pdf_path(rid, owner_segment, lease_token)
                 render_options = dict(request_data.get("options") or {})
                 if request_data.get("name"):
                     render_options["name"] = request_data["name"]
@@ -476,12 +592,15 @@ def worker_loop() -> None:
                     )
                 )
                 report_json["pdf_download_url"] = f"/v1/reports/{rid}/download"
-                STORE.store_report_output(rid, "monthly_forecast", report_json)
+                STORE.store_report_output(
+                    rid,
+                    "monthly_forecast",
+                    report_json,
+                    lease_token=lease_token,
+                )
 
                 owner_segment = payload.get("owner_segment")
-                report_dir = _ASSETS_BASE / owner_segment if owner_segment else _ASSETS_BASE
-                report_dir.mkdir(parents=True, exist_ok=True)
-                out = report_dir / f"{rid}.pdf"
+                out = _report_pdf_path(rid, owner_segment, lease_token)
                 from ..services.monthly_horoscope_pdf import render_monthly_horoscope_pdf
 
                 render_monthly_horoscope_pdf(
@@ -496,14 +615,63 @@ def worker_loop() -> None:
             elif product == "full_yearly_pdf":
                 vm = payload.get("viewmodel")
                 if not vm:
-                    raise ValueError("full_yearly_pdf requires 'viewmodel' in payload")
+                    request_data = payload.get("yearly_full_request")
+                    if not request_data:
+                        raise ValueError(
+                            "full_yearly_pdf requires a viewmodel or yearly_full_request"
+                        )
+                    from ..services.orchestrators.yearly_full import build_viewmodel
+
+                    vm = build_viewmodel(
+                        request_data.get("chart_input") or {},
+                        request_data.get("options") or {},
+                        name=request_data.get("name"),
+                        place_label=request_data.get("place_label"),
+                        include_interpretation=bool(
+                            request_data.get("include_interpretation", True)
+                        ),
+                        include_dasha=bool(request_data.get("include_dasha", True)),
+                    )
+                if not vm:
+                    raise ValueError("full_yearly_pdf could not build its viewmodel")
                 render_viewmodel_pdf(
                     vm, str(out), branding=brand, template_name="full_yearly.html.j2"
                 )
             elif product == "full_monthly_pdf":
                 vm = payload.get("viewmodel")
                 if not vm:
-                    raise ValueError("full_monthly_pdf requires 'viewmodel' in payload")
+                    request_data = payload.get("monthly_full_request")
+                    if not request_data:
+                        raise ValueError(
+                            "full_monthly_pdf requires a viewmodel or monthly_full_request"
+                        )
+                    from ..services.orchestrators.monthly_full import build_viewmodel
+
+                    vm = build_viewmodel(
+                        request_data.get("chart_input") or {},
+                        request_data.get("options") or {},
+                        name=request_data.get("name"),
+                        place_label=request_data.get("place_label"),
+                        include_interpretation=bool(
+                            request_data.get("include_interpretation", True)
+                        ),
+                        include_dasha=bool(request_data.get("include_dasha", True)),
+                    )
+                    primary = brand.get("primary_hex")
+                    if primary:
+                        year = vm["header"]["year"]
+                        month = vm["header"]["month"]
+                        marked = [
+                            int(item["date"].split("-")[2])
+                            for item in vm["key_dates"]
+                        ]
+                        from ..services.mini_calendar_svg import mini_calendar_svg
+
+                        vm["assets"]["mini_calendar_svg"] = mini_calendar_svg(
+                            year, month, marked, primary=primary
+                        )
+                if not vm:
+                    raise ValueError("full_monthly_pdf could not build its viewmodel")
                 render_viewmodel_pdf(
                     vm, str(out), branding=brand, template_name="full_monthly.html.j2"
                 )
@@ -549,7 +717,9 @@ def worker_loop() -> None:
                 "monthly_forecast_report_pdf",
             }:
                 owner_segment = payload.get("owner_segment")
-                storage_key = _report_storage_key(rid, owner_segment)
+                storage_key = _report_attempt_storage_key(
+                    rid, owner_segment, lease_token
+                )
                 current_stage = "report_storage_upload"
                 upload_started = perf_counter()
                 if western_yearly_timing:
@@ -561,7 +731,8 @@ def worker_loop() -> None:
                 try:
                     uploaded = _upload_to_s3(out, storage_key)
                     if _should_use_s3() and not uploaded:
-                        raise RuntimeError("REPORT_S3_UPLOAD_FAILED")
+                        logger.error("REPORT_S3_UPLOAD_FAILED report_id=%s", rid)
+                        raise RuntimeError("Report artifact upload did not complete.")
                     completed["download_url"] = _resolve_download_url(
                         rid, owner_segment, storage_key if uploaded else None
                     )
@@ -576,7 +747,8 @@ def worker_loop() -> None:
                             llm_enabled=yearly_llm_enabled,
                         )
             current_stage = "job_completion_update"
-            STORE.update(rid, **completed)
+            STORE.update(rid, lease_token=lease_token, **completed)
+            job_outcome = "completed"
             current_stage = None
         except Exception as exc:
             if western_yearly_timing:
@@ -594,7 +766,54 @@ def worker_loop() -> None:
                 error = f"RENDER_FAILED: {type(exc).__name__}"
                 if detail:
                     error += f": {detail[:300]}"
-            STORE.update(rid, status="error", error=error, payload=None)
+            if lease_token:
+                logger.error(
+                    "REPORT_JOB_ATTEMPT_FAILED report_id=%s product=%s stage=%s error_type=%s",
+                    rid,
+                    product_name,
+                    current_stage or "unknown",
+                    type(exc).__name__,
+                )
+                max_receive_count = (
+                    external_job.max_receive_count
+                    if external_job
+                    else max(1, int(os.getenv("REPORT_QUEUE_MAX_RECEIVE_COUNT", "5")))
+                )
+                try:
+                    STORE.fail_attempt(
+                        rid,
+                        lease_token=lease_token,
+                        error=error,
+                        terminal=(receive_count or 1) >= max_receive_count,
+                        max_attempts=max_receive_count,
+                    )
+                except ReportJobLeaseLost:
+                    job_outcome = "stale_lease"
+                    logger.warning(
+                        "REPORT_JOB_FAILURE_IGNORED_STALE_LEASE report_id=%s", rid
+                    )
+                except Exception:
+                    logger.exception("REPORT_JOB_FAILURE_PERSIST_FAILED report_id=%s", rid)
+                else:
+                    try:
+                        failure_state = STORE.get_worker_state(rid)
+                    except Exception:
+                        logger.exception(
+                            "REPORT_JOB_FAILURE_STATE_READ_FAILED report_id=%s", rid
+                        )
+                        failure_state = None
+                    if failure_state and failure_state.get("status") == "queued":
+                        job_outcome = "retry"
+                    else:
+                        job_outcome = "failed"
+                        if failure_state and failure_state.get("status") == "error":
+                            logger.error(
+                                "REPORT_JOB_TERMINAL_FAILURE report_id=%s product=%s",
+                                rid,
+                                product_name,
+                            )
+            else:
+                STORE.update(rid, status="error", error=error, payload=None)
         finally:
             if heartbeat_stop is not None:
                 heartbeat_stop.set()
@@ -612,27 +831,48 @@ def worker_loop() -> None:
                     llm_enabled=yearly_llm_enabled,
                     details=details,
                 )
+            if external_job and worker_started_at is not None:
+                try:
+                    _emit_report_worker_metrics(
+                        rid,
+                        product_name,
+                        job_outcome,
+                        (perf_counter() - worker_started_at) * 1000.0,
+                    )
+                except Exception:
+                    logger.exception("REPORT_WORKER_METRIC_EMIT_FAILED report_id=%s", rid)
+            if external_job:
+                external_job.completion.set()
             Q.task_done()
 
 
 _worker_thread = None
 
 
-def ensure_worker_started() -> None:
+def ensure_worker_started(*, allow_durable_backend: bool = False) -> None:
     """Ensure a worker thread is running for rendering jobs."""
 
     global _worker_thread
+    # A DynamoDB/SQS API deployment must remain a lightweight submission and
+    # polling service. Its renderer runs in the separate worker service.
+    if (
+        not allow_durable_backend
+        and (os.getenv("REPORT_JOB_STORE_BACKEND") or "sqlite").strip().casefold()
+        == "dynamodb"
+    ):
+        return
     if _worker_thread and _worker_thread.is_alive():
         return
 
     _ASSETS_BASE.mkdir(parents=True, exist_ok=True)
-    for stale_id in STORE.requeue_stale_processing(_JOB_LEASE_SECONDS):
-        Q.put(stale_id)
-    # Recover jobs that were persisted as queued before a process restart.
-    # Duplicate IDs across API workers are safe because worker_loop claims them
-    # atomically through the shared SQLite store.
-    for rid in STORE.queued_ids():
-        Q.put(rid)
+    if (os.getenv("REPORT_JOB_STORE_BACKEND") or "sqlite").strip().casefold() != "dynamodb":
+        for stale_id in STORE.requeue_stale_processing(_JOB_LEASE_SECONDS):
+            Q.put(stale_id)
+        # Recover jobs that were persisted as queued before a process restart.
+        # Duplicate IDs across API workers are safe because worker_loop claims them
+        # atomically through the shared SQLite store.
+        for rid in STORE.queued_ids():
+            Q.put(rid)
     _worker_thread = threading.Thread(target=worker_loop, daemon=True)
     _worker_thread.start()
 

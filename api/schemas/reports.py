@@ -31,3 +31,28 @@ class ReportStatus(BaseModel):
     download_url: Optional[str] = None
     error: Optional[str] = None
 
+
+class ReportSubmissionStatus(ReportStatus):
+    """Submission response; a guest capability link is returned once for delivery."""
+
+    # Contains a high-entropy bearer token in the URL fragment. Fragments are
+    # not sent to the API or included in normal HTTP access logs. The trusted
+    # application may prefix its configured public API origin before emailing.
+    guest_access_url: Optional[str] = None
+
+
+class ReportListItem(BaseModel):
+    """Minimal account-owned summary; never contains chart input or report content."""
+
+    report_id: str
+    product: str
+    status: Literal["queued", "processing", "done", "error"]
+    created_at: float
+    updated_at: int
+    download_url: Optional[str] = None
+
+
+class ReportListResponse(BaseModel):
+    reports: list[ReportListItem]
+    next_cursor: Optional[str] = None
+
