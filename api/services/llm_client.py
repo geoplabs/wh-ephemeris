@@ -30,25 +30,30 @@ def chat_completion_model_options(
     max_tokens: int | None = None,
     *,
     temperature: float = 0.7,
+    reasoning_effort: Optional[str] = None,
 ) -> dict[str, object]:
     """Return Chat Completions options compatible with the selected model."""
     if model_name.strip().lower() == _GPT6_LUNA_CHAT_MODEL:
         # GPT-6 Luna supports Chat Completions with reasoning_effort="none".
         # extra_body keeps this usable with the OpenAI SDK version pinned in Docker.
-        reasoning_effort = os.getenv("OPENAI_REASONING_EFFORT", "none").strip().lower() or "none"
-        if reasoning_effort not in _GPT6_LUNA_REASONING_EFFORTS:
+        effort = (
+            reasoning_effort
+            if reasoning_effort is not None
+            else os.getenv("OPENAI_REASONING_EFFORT", "none")
+        ).strip().lower() or "none"
+        if effort not in _GPT6_LUNA_REASONING_EFFORTS:
             allowed = ", ".join(sorted(_GPT6_LUNA_REASONING_EFFORTS))
             raise LLMUnavailableError(
-                f"Invalid OPENAI_REASONING_EFFORT={reasoning_effort!r}; expected one of: {allowed}"
+                f"Invalid OPENAI_REASONING_EFFORT={effort!r}; expected one of: {allowed}"
             )
-        extra_body: dict[str, object] = {"reasoning_effort": reasoning_effort}
+        extra_body: dict[str, object] = {"reasoning_effort": effort}
         if max_tokens is not None:
             # Newer reasoning models use max_completion_tokens. Forward the
             # caller's per-request limit; this wrapper does not impose a cap.
             extra_body["max_completion_tokens"] = max_tokens
         options: dict[str, object] = {"extra_body": extra_body}
         # Reasoning effort above "none" is incompatible with temperature.
-        if reasoning_effort == "none":
+        if effort == "none":
             options["temperature"] = temperature
         return options
     options = {"temperature": temperature}
@@ -78,7 +83,7 @@ def _client() -> AsyncOpenAI:
 
 async def generate_section_text_with_metadata(
     system_prompt: str, user_prompt: str, max_tokens: int = 800, model: Optional[str] = None,
-    *, response_format: Optional[dict] = None,
+    *, response_format: Optional[dict] = None, reasoning_effort: Optional[str] = None,
 ) -> tuple[str, str]:
     """Generate text and return the model ID reported by the API."""
 
@@ -93,7 +98,10 @@ async def generate_section_text_with_metadata(
             ],
             **({"response_format": response_format} if response_format else {}),
             **chat_completion_model_options(
-                model_name, max_tokens=max_tokens, temperature=0.7
+                model_name,
+                max_tokens=max_tokens,
+                temperature=0.7,
+                reasoning_effort=reasoning_effort,
             ),
         )
     except Exception as exc:  # pragma: no cover - network interaction

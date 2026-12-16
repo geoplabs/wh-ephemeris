@@ -1,0 +1,509 @@
+{
+  "schema_version": "1.1",
+  "zodiac_system": "western_tropical",
+  "provenance": {
+    "date_ranges": "Conventional Western tropical month/day ranges for lookup. The Sun enters signs at different UTC times each year, so birthdays on a boundary require birth year and timezone for an exact sign.",
+    "core_correspondences": "Western tropical elements, modalities, symbols, glyphs, and traditional rulerships. Scorpio uses Mars, Aquarius Saturn, and Pisces Jupiter in the traditional rulership system.",
+    "lucky_associations": "Symbolic editorial associations, not astronomical calculations or objective claims about luck. There is no single official list; values vary among traditions and publishers.",
+    "association_method": {
+      "lucky_days": "Use the traditional weekday associated with each sign ruler; Sagittarius retains the selected Thursday and Sunday pair.",
+      "lucky_colors": "Use one published sign-color table; Sagittarius retains the selected Purple and Turquoise pair.",
+      "lucky_numbers": "For the standard table, use the ruling planet number and its first three multiples. Sagittarius retains 9, 3, and 7, a subset of a published Sagittarius list.",
+      "lucky_plants": "Use the common zodiac flower and the first distinct plant in the traditional ruling-planet plant list. For Capricorn, use Ivy as the distinct second plant because Heartsease is a wild pansy.",
+      "lucky_animals": "Use one published symbolic animal pairing for all 12 signs. These are symbolic pairings, not official Western zodiac animal signs or factual lucky charms."
+    },
+    "source_references": [
+      {
+        "id": "western_tropical_core",
+        "scope": "all_signs.conventional_dates_elements_modalities_traditional_rulers",
+        "title": "Horostars: The 12 Zodiac Signs, Dates, Elements and Traits",
+        "url": "https://www.horostars.com/en/zodiac"
+      },
+      {
+        "id": "lucky_planet_table",
+        "scope": "lucky_days_colors_numbers_for_all_signs_except_sagittarius_override",
+        "title": "LuckyQuack: Zodiac Lucky Numbers, Colours and Days by Sign",
+        "url": "https://www.luckyquack.com/luck-and-lore/tools/zodiac-lucky-numbers/"
+      },
+      {
+        "id": "sagittarius_user_selection",
+        "scope": "sagittarius_lucky_days_colors_numbers",
+        "title": "Spiritual.io: Sagittarius Lucky Numbers, Colours and Stones",
+        "url": "https://spiritual.io/zodiac/sagittarius/lucky-numbers"
+      },
+      {
+        "id": "zodiac_flower_and_planet_plants",
+        "scope": "lucky_plants_all_signs",
+        "title": "Dreaming Zodiac: Birth Flowers by Month and Zodiac Sign",
+        "url": "https://www.dreamingzodiac.com/articles/birth-flowers-by-month-and-zodiac-sign"
+      },
+      {
+        "id": "symbolic_zodiac_animal_pairings",
+        "scope": "lucky_animals_all_signs",
+        "title": "The Psychic Line: Zodiac Spirit Animals",
+        "url": "https://www.thepsychicline.com/psychic-blog/zodiac-spirit-animals"
+      },
+      {
+        "id": "western_zodiac_symbols",
+        "scope": "all_signs.zodiac_symbols_and_glyphs",
+        "title": "Astrology.com: What Are the Zodiac Symbols?",
+        "url": "https://www.astrology.com/article/zodiac-symbols/"
+      }
+    ]
+  },
+  "profiles": {
+    "Aries": {
+      "start_mm_dd": "03-21",
+      "end_mm_dd": "04-19",
+      "details": {
+        "element": "Fire",
+        "ruling_planet": "Mars",
+        "lucky_days": [
+          "Tuesday"
+        ],
+        "lucky_colors": [
+          "Red"
+        ],
+        "lucky_numbers": [
+          9,
+          18,
+          27,
+          36
+        ],
+        "lucky_plants": [
+          "Honeysuckle",
+          "Blessed thistle"
+        ],
+        "lucky_animals": [
+          "Hawk"
+        ],
+        "association_basis": "Days, colors, and numbers use the linked ruling-planet scheme. Plants pair a common zodiac flower with a distinct traditional plant of its ruling planet; animals use the linked symbolic animal pairing. These are symbolic, source-dependent associations rather than objective luck claims."
+      },
+      "modality": "Cardinal",
+      "zodiac_symbol": "Ram",
+      "zodiac_glyph": "♈",
+      "source_ids": {
+        "date_ranges_core": "western_tropical_core",
+        "lucky_days_colors_numbers": "lucky_planet_table",
+        "lucky_plants": "zodiac_flower_and_planet_plants",
+        "lucky_animals": "symbolic_zodiac_animal_pairings"
+      }
+    },
+    "Taurus": {
+      "start_mm_dd": "04-20",
+      "end_mm_dd": "05-20",
+      "details": {
+        "element": "Earth",
+        "ruling_planet": "Venus",
+        "lucky_days": [
+          "Friday"
+        ],
+        "lucky_colors": [
+          "Green",
+          "Pink"
+        ],
+        "lucky_numbers": [
+          6,
+          12,
+          18,
+          24
+        ],
+        "lucky_plants": [
+          "Rose",
+          "Violet"
+        ],
+        "lucky_animals": [
+          "Bear"
+        ],
+        "association_basis": "Days, colors, and numbers use the linked ruling-planet scheme. Plants pair a common zodiac flower with a distinct traditional plant of its ruling planet; animals use the linked symbolic animal pairing. These are symbolic, source-dependent associations rather than objective luck claims."
+      },
+      "modality": "Fixed",
+      "zodiac_symbol": "Bull",
+      "zodiac_glyph": "♉",
+      "source_ids": {
+        "date_ranges_core": "western_tropical_core",
+        "lucky_days_colors_numbers": "lucky_planet_table",
+        "lucky_plants": "zodiac_flower_and_planet_plants",
+        "lucky_animals": "symbolic_zodiac_animal_pairings"
+      }
+    },
+    "Gemini": {
+      "start_mm_dd": "05-21",
+      "end_mm_dd": "06-20",
+      "details": {
+        "element": "Air",
+        "ruling_planet": "Mercury",
+        "lucky_days": [
+          "Wednesday"
+        ],
+        "lucky_colors": [
+          "Yellow"
+        ],
+        "lucky_numbers": [
+          5,
+          10,
+          15,
+          20
+        ],
+        "lucky_plants": [
+          "Lavender",
+          "Lily of the valley"
+        ],
+        "lucky_animals": [
+          "Hummingbird"
+        ],
+        "association_basis": "Days, colors, and numbers use the linked ruling-planet scheme. Plants pair a common zodiac flower with a distinct traditional plant of its ruling planet; animals use the linked symbolic animal pairing. These are symbolic, source-dependent associations rather than objective luck claims."
+      },
+      "modality": "Mutable",
+      "zodiac_symbol": "Twins",
+      "zodiac_glyph": "♊",
+      "source_ids": {
+        "date_ranges_core": "western_tropical_core",
+        "lucky_days_colors_numbers": "lucky_planet_table",
+        "lucky_plants": "zodiac_flower_and_planet_plants",
+        "lucky_animals": "symbolic_zodiac_animal_pairings"
+      }
+    },
+    "Cancer": {
+      "start_mm_dd": "06-21",
+      "end_mm_dd": "07-22",
+      "details": {
+        "element": "Water",
+        "ruling_planet": "Moon",
+        "lucky_days": [
+          "Monday"
+        ],
+        "lucky_colors": [
+          "Silver",
+          "White"
+        ],
+        "lucky_numbers": [
+          2,
+          4,
+          6,
+          8
+        ],
+        "lucky_plants": [
+          "White rose",
+          "White water lily"
+        ],
+        "lucky_animals": [
+          "Turtle"
+        ],
+        "association_basis": "Days, colors, and numbers use the linked ruling-planet scheme. Plants pair a common zodiac flower with a distinct traditional plant of its ruling planet; animals use the linked symbolic animal pairing. These are symbolic, source-dependent associations rather than objective luck claims."
+      },
+      "modality": "Cardinal",
+      "zodiac_symbol": "Crab",
+      "zodiac_glyph": "♋",
+      "source_ids": {
+        "date_ranges_core": "western_tropical_core",
+        "lucky_days_colors_numbers": "lucky_planet_table",
+        "lucky_plants": "zodiac_flower_and_planet_plants",
+        "lucky_animals": "symbolic_zodiac_animal_pairings"
+      }
+    },
+    "Leo": {
+      "start_mm_dd": "07-23",
+      "end_mm_dd": "08-22",
+      "details": {
+        "element": "Fire",
+        "ruling_planet": "Sun",
+        "lucky_days": [
+          "Sunday"
+        ],
+        "lucky_colors": [
+          "Gold",
+          "Orange"
+        ],
+        "lucky_numbers": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "lucky_plants": [
+          "Sunflower",
+          "Marigold"
+        ],
+        "lucky_animals": [
+          "Lion"
+        ],
+        "association_basis": "Days, colors, and numbers use the linked ruling-planet scheme. Plants pair a common zodiac flower with a distinct traditional plant of its ruling planet; animals use the linked symbolic animal pairing. These are symbolic, source-dependent associations rather than objective luck claims."
+      },
+      "modality": "Fixed",
+      "zodiac_symbol": "Lion",
+      "zodiac_glyph": "♌",
+      "source_ids": {
+        "date_ranges_core": "western_tropical_core",
+        "lucky_days_colors_numbers": "lucky_planet_table",
+        "lucky_plants": "zodiac_flower_and_planet_plants",
+        "lucky_animals": "symbolic_zodiac_animal_pairings"
+      }
+    },
+    "Virgo": {
+      "start_mm_dd": "08-23",
+      "end_mm_dd": "09-22",
+      "details": {
+        "element": "Earth",
+        "ruling_planet": "Mercury",
+        "lucky_days": [
+          "Wednesday"
+        ],
+        "lucky_colors": [
+          "Navy",
+          "Brown"
+        ],
+        "lucky_numbers": [
+          5,
+          10,
+          15,
+          20
+        ],
+        "lucky_plants": [
+          "Aster",
+          "Fennel"
+        ],
+        "lucky_animals": [
+          "Fox"
+        ],
+        "association_basis": "Days, colors, and numbers use the linked ruling-planet scheme. Plants pair a common zodiac flower with a distinct traditional plant of its ruling planet; animals use the linked symbolic animal pairing. These are symbolic, source-dependent associations rather than objective luck claims."
+      },
+      "modality": "Mutable",
+      "zodiac_symbol": "Maiden",
+      "zodiac_glyph": "♍",
+      "source_ids": {
+        "date_ranges_core": "western_tropical_core",
+        "lucky_days_colors_numbers": "lucky_planet_table",
+        "lucky_plants": "zodiac_flower_and_planet_plants",
+        "lucky_animals": "symbolic_zodiac_animal_pairings"
+      }
+    },
+    "Libra": {
+      "start_mm_dd": "09-23",
+      "end_mm_dd": "10-22",
+      "details": {
+        "element": "Air",
+        "ruling_planet": "Venus",
+        "lucky_days": [
+          "Friday"
+        ],
+        "lucky_colors": [
+          "Pink",
+          "Light blue"
+        ],
+        "lucky_numbers": [
+          6,
+          12,
+          18,
+          24
+        ],
+        "lucky_plants": [
+          "Hydrangea",
+          "Daisy"
+        ],
+        "lucky_animals": [
+          "Swan"
+        ],
+        "association_basis": "Days, colors, and numbers use the linked ruling-planet scheme. Plants pair a common zodiac flower with a distinct traditional plant of its ruling planet; animals use the linked symbolic animal pairing. These are symbolic, source-dependent associations rather than objective luck claims."
+      },
+      "modality": "Cardinal",
+      "zodiac_symbol": "Scales",
+      "zodiac_glyph": "♎",
+      "source_ids": {
+        "date_ranges_core": "western_tropical_core",
+        "lucky_days_colors_numbers": "lucky_planet_table",
+        "lucky_plants": "zodiac_flower_and_planet_plants",
+        "lucky_animals": "symbolic_zodiac_animal_pairings"
+      }
+    },
+    "Scorpio": {
+      "start_mm_dd": "10-23",
+      "end_mm_dd": "11-21",
+      "details": {
+        "element": "Water",
+        "ruling_planet": "Mars",
+        "lucky_days": [
+          "Tuesday"
+        ],
+        "lucky_colors": [
+          "Deep red",
+          "Black"
+        ],
+        "lucky_numbers": [
+          9,
+          18,
+          27,
+          36
+        ],
+        "lucky_plants": [
+          "Chrysanthemum",
+          "Basil"
+        ],
+        "lucky_animals": [
+          "Eagle"
+        ],
+        "association_basis": "Days, colors, and numbers use the linked ruling-planet scheme. Plants pair a common zodiac flower with a distinct traditional plant of its ruling planet; animals use the linked symbolic animal pairing. These are symbolic, source-dependent associations rather than objective luck claims."
+      },
+      "modality": "Fixed",
+      "zodiac_symbol": "Scorpion",
+      "zodiac_glyph": "♏",
+      "source_ids": {
+        "date_ranges_core": "western_tropical_core",
+        "lucky_days_colors_numbers": "lucky_planet_table",
+        "lucky_plants": "zodiac_flower_and_planet_plants",
+        "lucky_animals": "symbolic_zodiac_animal_pairings"
+      }
+    },
+    "Sagittarius": {
+      "start_mm_dd": "11-22",
+      "end_mm_dd": "12-21",
+      "details": {
+        "element": "Fire",
+        "ruling_planet": "Jupiter",
+        "lucky_days": [
+          "Thursday",
+          "Sunday"
+        ],
+        "lucky_colors": [
+          "Purple",
+          "Turquoise"
+        ],
+        "lucky_numbers": [
+          9,
+          3,
+          7
+        ],
+        "lucky_plants": [
+          "Carnation",
+          "Dandelion"
+        ],
+        "lucky_animals": [
+          "Horse"
+        ],
+        "association_basis": "Days, colors, and the selected numbers are the WhatHoroscope Sagittarius choices; they are supported as a subset of the linked Sagittarius reference. Plants pair its common zodiac flower with a traditional Jupiter plant, and Horse is the selected symbolic animal. These are symbolic, source-dependent associations rather than objective luck claims."
+      },
+      "modality": "Mutable",
+      "zodiac_symbol": "Archer (centaur)",
+      "zodiac_glyph": "♐",
+      "source_ids": {
+        "date_ranges_core": "western_tropical_core",
+        "lucky_days_colors_numbers": "sagittarius_user_selection",
+        "lucky_plants": "zodiac_flower_and_planet_plants",
+        "lucky_animals": "symbolic_zodiac_animal_pairings"
+      }
+    },
+    "Capricorn": {
+      "start_mm_dd": "12-22",
+      "end_mm_dd": "01-19",
+      "details": {
+        "element": "Earth",
+        "ruling_planet": "Saturn",
+        "lucky_days": [
+          "Saturday"
+        ],
+        "lucky_colors": [
+          "Brown",
+          "Grey"
+        ],
+        "lucky_numbers": [
+          8,
+          16,
+          24,
+          32
+        ],
+        "lucky_plants": [
+          "Pansy",
+          "Ivy"
+        ],
+        "lucky_animals": [
+          "Mountain goat"
+        ],
+        "association_basis": "Days, colors, and numbers use the linked ruling-planet scheme. Plants pair a common zodiac flower with a distinct traditional plant of its ruling planet; animals use the linked symbolic animal pairing. These are symbolic, source-dependent associations rather than objective luck claims."
+      },
+      "modality": "Cardinal",
+      "zodiac_symbol": "Sea-goat",
+      "zodiac_glyph": "♑",
+      "source_ids": {
+        "date_ranges_core": "western_tropical_core",
+        "lucky_days_colors_numbers": "lucky_planet_table",
+        "lucky_plants": "zodiac_flower_and_planet_plants",
+        "lucky_animals": "symbolic_zodiac_animal_pairings"
+      }
+    },
+    "Aquarius": {
+      "start_mm_dd": "01-20",
+      "end_mm_dd": "02-18",
+      "details": {
+        "element": "Air",
+        "ruling_planet": "Saturn",
+        "lucky_days": [
+          "Saturday"
+        ],
+        "lucky_colors": [
+          "Turquoise",
+          "Electric blue"
+        ],
+        "lucky_numbers": [
+          8,
+          16,
+          24,
+          32
+        ],
+        "lucky_plants": [
+          "Orchid",
+          "Comfrey"
+        ],
+        "lucky_animals": [
+          "Raven"
+        ],
+        "association_basis": "Days, colors, and numbers use the linked ruling-planet scheme. Plants pair a common zodiac flower with a distinct traditional plant of its ruling planet; animals use the linked symbolic animal pairing. These are symbolic, source-dependent associations rather than objective luck claims."
+      },
+      "modality": "Fixed",
+      "zodiac_symbol": "Water-bearer",
+      "zodiac_glyph": "♒",
+      "source_ids": {
+        "date_ranges_core": "western_tropical_core",
+        "lucky_days_colors_numbers": "lucky_planet_table",
+        "lucky_plants": "zodiac_flower_and_planet_plants",
+        "lucky_animals": "symbolic_zodiac_animal_pairings"
+      }
+    },
+    "Pisces": {
+      "start_mm_dd": "02-19",
+      "end_mm_dd": "03-20",
+      "details": {
+        "element": "Water",
+        "ruling_planet": "Jupiter",
+        "lucky_days": [
+          "Thursday"
+        ],
+        "lucky_colors": [
+          "Sea green"
+        ],
+        "lucky_numbers": [
+          3,
+          6,
+          9,
+          12
+        ],
+        "lucky_plants": [
+          "Water lily",
+          "Borage"
+        ],
+        "lucky_animals": [
+          "Dolphin"
+        ],
+        "association_basis": "Days, colors, and numbers use the linked ruling-planet scheme. Plants pair a common zodiac flower with a distinct traditional plant of its ruling planet; animals use the linked symbolic animal pairing. These are symbolic, source-dependent associations rather than objective luck claims."
+      },
+      "modality": "Mutable",
+      "zodiac_symbol": "Two fish",
+      "zodiac_glyph": "♓",
+      "source_ids": {
+        "date_ranges_core": "western_tropical_core",
+        "lucky_days_colors_numbers": "lucky_planet_table",
+        "lucky_plants": "zodiac_flower_and_planet_plants",
+        "lucky_animals": "symbolic_zodiac_animal_pairings"
+      }
+    }
+  }
+}
