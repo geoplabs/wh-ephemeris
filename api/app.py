@@ -4,7 +4,9 @@ from dotenv import load_dotenv
 # Load environment variables from .env file
 load_dotenv()
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 from pathlib import Path
@@ -23,6 +25,8 @@ from .routers import yearly as yearly_router
 from .routers import yearly_forecast_report as yearly_report_router
 from .routers import monthly as monthly_router
 from .routers import panchang as panchang_router
+from .routers import birthday_forecast as birthday_forecast_router
+from .birthday_errors import birthday_error_payload, is_birthday_endpoint
 from .jobs.render_report import ensure_worker_started
 from .middleware.auth import APIKeyMiddleware
 from .middleware.ratelimit import RateLimitMiddleware
@@ -85,6 +89,28 @@ app.include_router(yearly_router.router)
 app.include_router(yearly_report_router.router)
 app.include_router(monthly_router.router)
 app.include_router(panchang_router.router)
+app.include_router(birthday_forecast_router.router)
+
+
+@app.exception_handler(RequestValidationError)
+async def birthday_request_validation_error(request: Request, exc: RequestValidationError):
+    if is_birthday_endpoint(request.url.path):
+        details = [
+            {
+                "field": ".".join(str(part) for part in error.get("loc", ())[1:]),
+                "message": error.get("msg", "Invalid value."),
+            }
+            for error in exc.errors()
+        ]
+        return JSONResponse(
+            status_code=422,
+            content=birthday_error_payload(
+                "invalid_request",
+                "Request validation failed.",
+                details,
+            ),
+        )
+    return await request_validation_exception_handler(request, exc)
 
 # Start worker immediately to support tests that instantiate TestClient
 # without lifespan events.
