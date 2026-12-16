@@ -71,8 +71,6 @@ services:
       REPORT_PROCESS_ROLE: api
       AUTH_ENABLED: "true"
       API_KEYS: ${LOCAL_REPORT_API_KEY:-local-report-api-key}
-      REPORT_IDENTITY_HMAC_SECRET: ${LOCAL_REPORT_IDENTITY_HMAC_SECRET:-local-only-report-identity-secret-32-bytes-minimum}
-      REPORT_OWNER_SCOPE_SECRET: ${LOCAL_REPORT_OWNER_SCOPE_SECRET:-local-only-report-owner-scope-secret-32-bytes-minimum}
       APP_ENV: local
       REPORTS_S3_PUBLIC_ENDPOINT_URL: http://localhost:4567
     ports:

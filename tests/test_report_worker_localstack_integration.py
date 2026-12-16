@@ -16,7 +16,6 @@ import uuid
 from pathlib import Path
 from threading import Event
 from urllib.error import HTTPError
-from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 import boto3
@@ -107,27 +106,21 @@ def test_dynamodb_outbox_sqs_worker_s3_and_duplicate_delivery(monkeypatch):
         s3_client=s3,
         lease_seconds=300,
     )
-    owner = uuid.uuid4().hex + uuid.uuid4().hex
     payload = {
         "product": "phase6_integration_probe",
         "chart_input": {"system": "western", "date": "1985-11-23"},
     }
     fingerprint = f"phase6:{suffix}"
-    token = "g" + uuid.uuid4().hex + uuid.uuid4().hex
     try:
         report_id = store.create(
             payload=payload,
             idempotency_key=f"retry-{suffix}",
             request_fingerprint=fingerprint,
-            owner_scope_hash=owner,
-            guest_access_token=token,
         )
         duplicate_id = store.create(
             payload=payload,
             idempotency_key=f"retry-{suffix}",
             request_fingerprint=fingerprint,
-            owner_scope_hash=owner,
-            guest_access_token=token,
         )
         assert duplicate_id == report_id
 
@@ -371,30 +364,35 @@ def _http_json(url: str, *, method: str = "GET", body: dict | None = None, heade
         return response.status, json.loads(response.read().decode("utf-8"))
 
 
+def _api_key_headers(*, json_body: bool = False) -> dict[str, str]:
+    headers = {
+        "Authorization": f"Bearer {os.getenv('REPORT_VALIDATION_API_KEY', 'local-report-api-key')}"
+    }
+    if json_body:
+        headers["Content-Type"] = "application/json"
+    return headers
+
+
 def _submit_and_wait(path: str, body: dict, *, timeout_seconds: int) -> dict:
     base = os.getenv("REPORT_VALIDATION_API_URL", "http://localhost:8082").rstrip("/")
-    headers = {
-        "Authorization": f"Bearer {os.getenv('REPORT_VALIDATION_API_KEY', 'local-report-api-key')}",
-        "X-Report-Access-Mode": "guest",
-        "Content-Type": "application/json",
-    }
     status_code, submitted = _http_json(
-        f"{base}{path}", method="POST", body=body, headers=headers
+        f"{base}{path}",
+        method="POST",
+        body=body,
+        headers=_api_key_headers(json_body=True),
     )
     assert status_code == 202
+    assert "guest_access_url" not in submitted
     report_id = submitted["report_id"]
-    guest_url = submitted.get("guest_access_url") or ""
-    token = urlparse(guest_url).fragment
-    assert token
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
         _, current = _http_json(
             f"{base}/v1/reports/{report_id}",
-            headers={"X-Report-Access-Token": token},
+            headers=_api_key_headers(),
         )
         if current.get("status") == "done":
             assert current.get("download_url") == f"/v1/reports/{report_id}/download"
-            return {"report_id": report_id, "token": token, "status": current}
+            return {"report_id": report_id, "status": current}
         assert current.get("status") != "error", current
         time.sleep(2)
     raise AssertionError(f"Report {report_id} did not finish within {timeout_seconds}s")
@@ -419,18 +417,17 @@ def test_all_queued_products_render_and_download_for_both_chart_systems():
     assert len({item["report_id"] for item in results}) == len(specs)
 
     if len(results) > 1:
-        with pytest.raises(HTTPError) as forbidden:
-            _http_json(
-                f"{base}/v1/reports/{results[1]['report_id']}",
-                headers={"X-Report-Access-Token": results[0]["token"]},
-            )
-        assert forbidden.value.code == 404
+        _, another_report = _http_json(
+            f"{base}/v1/reports/{results[1]['report_id']}",
+            headers=_api_key_headers(),
+        )
+        assert another_report["status"] == "done"
 
     for result in results:
         # Follow the authorized API download redirect and validate the actual
         # PDF. S3 is internal to Compose for this test profile.
         url = f"{base}/v1/reports/{result['report_id']}/download"
-        request = Request(url, headers={"X-Report-Access-Token": result["token"]})
+        request = Request(url, headers=_api_key_headers())
 
         class NoRedirect(HTTPRedirectHandler):
             def redirect_request(self, *_args, **_kwargs):
@@ -458,11 +455,7 @@ def test_api_health_and_submission_stay_responsive_during_llm_report():
         pytest.skip("OPENAI_API_KEY is required for the explicitly opted-in LLM load test.")
 
     base = os.getenv("REPORT_VALIDATION_API_URL", "http://localhost:8082").rstrip("/")
-    headers = {
-        "Authorization": f"Bearer {os.getenv('REPORT_VALIDATION_API_KEY', 'local-report-api-key')}",
-        "X-Report-Access-Mode": "guest",
-        "Content-Type": "application/json",
-    }
+    headers = _api_key_headers(json_body=True)
     request_specs = _product_requests()
     yearly_path, yearly_body = next(
         (path, body) for path, body in request_specs
@@ -471,14 +464,13 @@ def test_api_health_and_submission_stay_responsive_during_llm_report():
     yearly_body["llm"] = True
     _, submitted = _http_json(f"{base}{yearly_path}", method="POST", body=yearly_body, headers=headers)
     report_id = submitted["report_id"]
-    token = urlparse(submitted.get("guest_access_url") or "").fragment
-    assert token
+    assert "guest_access_url" not in submitted
 
     processing_deadline = time.monotonic() + 90
     while time.monotonic() < processing_deadline:
         _, current = _http_json(
             f"{base}/v1/reports/{report_id}",
-            headers={"X-Report-Access-Token": token},
+            headers=_api_key_headers(),
         )
         if current.get("status") == "processing":
             break
@@ -508,16 +500,15 @@ def test_api_health_and_submission_stay_responsive_during_llm_report():
     assert time.perf_counter() - started < 3.0
 
     second_report_id = second_submission["report_id"]
-    second_token = urlparse(second_submission.get("guest_access_url") or "").fragment
-    assert second_token
+    assert "guest_access_url" not in second_submission
     deadline = time.monotonic() + int(
         os.getenv("REPORT_LOCALSTACK_REPORT_TIMEOUT_SECONDS", "1800")
     )
-    for report_id_to_wait, access_token in ((report_id, token), (second_report_id, second_token)):
+    for report_id_to_wait in (report_id, second_report_id):
         while time.monotonic() < deadline:
             _, current = _http_json(
                 f"{base}/v1/reports/{report_id_to_wait}",
-                headers={"X-Report-Access-Token": access_token},
+                headers=_api_key_headers(),
             )
             if current.get("status") == "done":
                 break

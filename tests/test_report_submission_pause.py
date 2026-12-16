@@ -7,7 +7,7 @@ from api.middleware.report_submission_pause import (
     REPORT_SUBMISSION_PATHS,
     is_report_submission_request,
 )
-from api.schemas.reports import ReportSubmissionStatus
+from api.schemas.reports import ReportStatus
 
 
 QUEUED_REPORT_SUBMISSION_PATHS = tuple(sorted(REPORT_SUBMISSION_PATHS))
@@ -27,7 +27,7 @@ def test_pause_path_inventory_covers_every_report_submission_route():
         for route in app.routes
         if isinstance(route, APIRoute)
         and "POST" in route.methods
-        and route.response_model is ReportSubmissionStatus
+        and route.response_model is ReportStatus
     }
 
     assert report_submit_routes == REPORT_SUBMISSION_PATHS

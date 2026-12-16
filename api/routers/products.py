@@ -5,10 +5,10 @@ import os
 from datetime import date, datetime, timezone
 from typing import Any, Dict
 
-from fastapi import APIRouter, Body, HTTPException, Request
+from fastapi import APIRouter, Body, HTTPException
 from starlette.concurrency import run_in_threadpool
 
-from ..jobs.queue import enqueue_report_job_with_access
+from ..jobs.queue import enqueue_report_job
 from ..schemas.products import (
     CareerForecastRequest,
     CareerForecastReportRequest,
@@ -21,17 +21,10 @@ from ..schemas.products import (
 from ..schemas.yearly_forecast_report import YearlyForecastQueuedReportRequest
 from ..schemas.monthly_forecast_report import MonthlyForecastQueuedReportRequest
 from ..schemas.natal_report import NatalReportRequest
-from ..schemas.reports import ReportStatus, ReportSubmissionStatus
+from ..schemas.reports import ReportStatus
 from ..services.career_forecast_llm import generate_career_forecast_interpretation
 from ..services.career_event_narrative import enrich_career_event_forecast
 from ..services.job_store import STORE
-from ..services.dynamodb_job_store import DynamoDBReportJobStore
-from ..services.report_access import (
-    InvalidReportIdentity,
-    ReportSubmissionIdentity,
-    guest_access_path,
-    report_submission_identity,
-)
 from ..services.llm_client import LLMUnavailableError
 from ..services.orchestrators.career_forecast import build_career_forecast
 from ..services.orchestrators.karma_pastlife import build_karma_pastlife
@@ -43,31 +36,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/products", tags=["products"])
 
 
-def _report_identity(request: Request) -> ReportSubmissionIdentity:
-    try:
-        return report_submission_identity(request)
-    except InvalidReportIdentity as exc:
-        raise HTTPException(status_code=401, detail="Invalid registered-account assertion.") from exc
-
-
-def _find_existing_report_id(fingerprint: str, owner_scope_hash: str) -> str | None:
-    if isinstance(STORE, DynamoDBReportJobStore):
-        return STORE.find_by_fingerprint(
-            fingerprint, owner_scope_hash=owner_scope_hash
-        )
+def _find_existing_report_id(fingerprint: str) -> str | None:
     return STORE.find_by_fingerprint(fingerprint)
-
-
-def _submission_status(
-    report_id: str, status: ReportStatus, guest_access_token: str | None
-) -> ReportSubmissionStatus:
-    data = status.model_dump()
-    data["guest_access_url"] = (
-        guest_access_path(report_id, guest_access_token)
-        if guest_access_token
-        else None
-    )
-    return ReportSubmissionStatus(**data)
 
 
 def _career_forecast_as_of() -> date:
@@ -162,9 +132,9 @@ def _career_report_status(report_id: str) -> ReportStatus:
 
 
 def _existing_career_report(
-    request_fingerprint: str, owner_scope_hash: str
+    request_fingerprint: str
 ) -> ReportStatus | None:
-    report_id = _find_existing_report_id(request_fingerprint, owner_scope_hash)
+    report_id = _find_existing_report_id(request_fingerprint)
     if not report_id:
         return None
     job = STORE.get(report_id)
@@ -290,13 +260,13 @@ async def career_forecast(req: CareerForecastRequest = Body(...)):
 
 @router.post(
     "/career-forecast/report",
-    response_model=ReportSubmissionStatus,
+    response_model=ReportStatus,
     status_code=202,
     summary="Queue a downloadable career forecast PDF",
 )
 async def career_forecast_report(
-    request: Request, req: CareerForecastReportRequest = Body(...)
-) -> ReportSubmissionStatus:
+    req: CareerForecastReportRequest = Body(...)
+) -> ReportStatus:
     """Persist a career-report request and queue all report work in the background.
 
     Identical retries reuse saved output for the current report version and
@@ -306,16 +276,14 @@ async def career_forecast_report(
     happen in the report worker after this endpoint returns.
     """
     try:
-        identity = _report_identity(request)
         as_of = _career_forecast_as_of()
         request_fingerprint = _career_report_fingerprint(req, as_of)
         existing = await run_in_threadpool(
             _existing_career_report,
             request_fingerprint,
-            identity.owner_scope_hash,
         )
         if existing is not None:
-            return _submission_status(existing.report_id, existing, None)
+            return existing
         chart_input = req.chart_input.model_dump()
         storage_options = req.options.model_dump()
         if req.customer_id:
@@ -327,8 +295,8 @@ async def career_forecast_report(
             exclude_none=True,
             exclude={"idempotency_key", "branding"},
         )
-        report_id, guest_access_token = await run_in_threadpool(
-            enqueue_report_job_with_access,
+        report_id = await run_in_threadpool(
+            enqueue_report_job,
             {
                 "product": "career_forecast_pdf",
                 "career_report_request": request_data,
@@ -338,11 +306,9 @@ async def career_forecast_report(
                 "idempotency_key": req.idempotency_key,
             },
             request_fingerprint=request_fingerprint,
-            owner_scope_hash=identity.owner_scope_hash,
-            issue_guest_access=identity.is_guest,
         )
         status = await run_in_threadpool(_career_report_status, report_id)
-        return _submission_status(report_id, status, guest_access_token)
+        return status
     except HTTPException:
         raise
     except LLMUnavailableError as exc:
@@ -397,18 +363,16 @@ def _yearly_forecast_report_status(report_id: str) -> ReportStatus:
 
 @router.post(
     "/yearly-forecast/report",
-    response_model=ReportSubmissionStatus,
+    response_model=ReportStatus,
     status_code=202,
     summary="Queue an interpreted yearly forecast PDF",
 )
 async def yearly_forecast_report_pdf(
-    request: Request,
     req: YearlyForecastQueuedReportRequest = Body(...),
-) -> ReportSubmissionStatus:
+) -> ReportStatus:
     """Queue the existing yearly forecast interpretation and PDF pipeline."""
 
     try:
-        identity = _report_identity(request)
         request_fingerprint = _yearly_forecast_report_fingerprint(req)
         from ..services.yearly_forecast_report import _normalize_chart_settings
 
@@ -426,8 +390,8 @@ async def yearly_forecast_report_pdf(
             "place_label": req.place_label,
         }
         owner_segment = _owner_segment(chart_input, options)
-        report_id, guest_access_token = await run_in_threadpool(
-            enqueue_report_job_with_access,
+        report_id = await run_in_threadpool(
+            enqueue_report_job,
             {
                 "product": "yearly_forecast_report_pdf",
                 "yearly_forecast_request": request_data,
@@ -436,11 +400,9 @@ async def yearly_forecast_report_pdf(
                 "idempotency_key": req.idempotency_key,
             },
             request_fingerprint=request_fingerprint,
-            owner_scope_hash=identity.owner_scope_hash,
-            issue_guest_access=identity.is_guest,
         )
         status = await run_in_threadpool(_yearly_forecast_report_status, report_id)
-        return _submission_status(report_id, status, guest_access_token)
+        return status
     except HTTPException:
         raise
     except Exception as exc:  # pragma: no cover - unexpected runtime
@@ -537,9 +499,9 @@ def _natal_report_status(report_id: str) -> ReportStatus:
 
 
 def _existing_natal_report(
-    request_fingerprint: str, owner_scope_hash: str
+    request_fingerprint: str
 ) -> ReportStatus | None:
-    report_id = _find_existing_report_id(request_fingerprint, owner_scope_hash)
+    report_id = _find_existing_report_id(request_fingerprint)
     if not report_id:
         return None
     job = STORE.get(report_id)
@@ -550,30 +512,29 @@ def _existing_natal_report(
 
 @router.post(
     "/natal/report",
-    response_model=ReportSubmissionStatus,
+    response_model=ReportStatus,
     status_code=202,
     summary="Queue a natal birth chart PDF",
 )
-async def natal_report_pdf(request: Request, req: NatalReportRequest) -> ReportSubmissionStatus:
+async def natal_report_pdf(req: NatalReportRequest) -> ReportStatus:
     """Queue natal chart calculation and PDF rendering in the shared report worker."""
     try:
-        identity = _report_identity(request)
         chart_input = normalize_chart_settings(
             req.chart_input.model_dump(mode="json", exclude_none=True)
         )
         request_fingerprint = _natal_report_fingerprint(req, chart_input)
         existing = await run_in_threadpool(
-            _existing_natal_report, request_fingerprint, identity.owner_scope_hash
+            _existing_natal_report, request_fingerprint
         )
         if existing is not None:
-            return _submission_status(existing.report_id, existing, None)
+            return existing
 
         storage_options = {"customer_id": req.customer_id} if req.customer_id else {}
         owner_segment = _owner_segment(chart_input, storage_options)
         request_data = req.model_dump(mode="json", exclude_none=True)
         request_data["chart_input"] = chart_input
-        report_id, guest_access_token = await run_in_threadpool(
-            enqueue_report_job_with_access,
+        report_id = await run_in_threadpool(
+            enqueue_report_job,
             {
                 "product": "natal_full_report_pdf",
                 "natal_report_request": request_data,
@@ -586,11 +547,9 @@ async def natal_report_pdf(request: Request, req: NatalReportRequest) -> ReportS
                 "idempotency_key": req.idempotency_key,
             },
             request_fingerprint=request_fingerprint,
-            owner_scope_hash=identity.owner_scope_hash,
-            issue_guest_access=identity.is_guest,
         )
         status = await run_in_threadpool(_natal_report_status, report_id)
-        return _submission_status(report_id, status, guest_access_token)
+        return status
     except HTTPException:
         raise
     except ValueError as exc:
@@ -603,9 +562,9 @@ async def natal_report_pdf(request: Request, req: NatalReportRequest) -> ReportS
 
 
 def _existing_monthly_forecast_report(
-    request_fingerprint: str, owner_scope_hash: str
+    request_fingerprint: str
 ) -> ReportStatus | None:
-    report_id = _find_existing_report_id(request_fingerprint, owner_scope_hash)
+    report_id = _find_existing_report_id(request_fingerprint)
     if not report_id:
         return None
     job = STORE.get(report_id)
@@ -616,26 +575,23 @@ def _existing_monthly_forecast_report(
 
 @router.post(
     "/monthly-forecast/report",
-    response_model=ReportSubmissionStatus,
+    response_model=ReportStatus,
     status_code=202,
     summary="Queue a personalized monthly horoscope PDF",
 )
 async def monthly_forecast_report_pdf(
-    request: Request,
     req: MonthlyForecastQueuedReportRequest = Body(...),
-) -> ReportSubmissionStatus:
+) -> ReportStatus:
     """Queue the existing monthly calculations and render an interpreted Sections 00-07 report."""
 
     try:
-        identity = _report_identity(request)
         request_fingerprint = _monthly_forecast_report_fingerprint(req)
         existing = await run_in_threadpool(
             _existing_monthly_forecast_report,
             request_fingerprint,
-            identity.owner_scope_hash,
         )
         if existing is not None:
-            return _submission_status(existing.report_id, existing, None)
+            return existing
 
         chart_input = req.chart_input.model_dump(mode="json")
         options = req.options.model_dump(mode="json")
@@ -649,8 +605,8 @@ async def monthly_forecast_report_pdf(
             "place_label": req.place_label,
             "llm": req.llm,
         }
-        report_id, guest_access_token = await run_in_threadpool(
-            enqueue_report_job_with_access,
+        report_id = await run_in_threadpool(
+            enqueue_report_job,
             {
                 "product": "monthly_forecast_report_pdf",
                 "monthly_forecast_request": request_data,
@@ -663,11 +619,9 @@ async def monthly_forecast_report_pdf(
                 "idempotency_key": req.idempotency_key,
             },
             request_fingerprint=request_fingerprint,
-            owner_scope_hash=identity.owner_scope_hash,
-            issue_guest_access=identity.is_guest,
         )
         status = await run_in_threadpool(_monthly_forecast_report_status, report_id)
-        return _submission_status(report_id, status, guest_access_token)
+        return status
     except HTTPException:
         raise
     except Exception as exc:  # pragma: no cover - unexpected runtime

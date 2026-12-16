@@ -1,11 +1,11 @@
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Optional, Dict, Any
 
 from ..schemas.charts import ChartInput
 from ..schemas.interpret import NatalOptions
 from ..schemas.natal_report import NatalReportRequest
-from ..schemas.reports import ReportSubmissionStatus
+from ..schemas.reports import ReportStatus
 from ..schemas.viewmodels import NatalViewModel
 from ..services.orchestrators.natal_full import build_viewmodel
 
@@ -67,17 +67,15 @@ class FullNatalReportRequest(FullNatalRequest):
 
 @router.post(
     "/full/report",
-    response_model=ReportSubmissionStatus,
+    response_model=ReportStatus,
     status_code=202,
     include_in_schema=False,
 )
-async def full_natal_report(
-    request: Request, req: FullNatalReportRequest
-) -> ReportSubmissionStatus:
+async def full_natal_report(req: FullNatalReportRequest) -> ReportStatus:
     """Backward-compatible alias for the queued /v1/products/natal/report API."""
     from .products import natal_report_pdf
 
-    request = NatalReportRequest.model_validate(
+    request_model = NatalReportRequest.model_validate(
         {
             "chart_input": req.chart_input.model_dump(mode="json", exclude_none=True),
             "name": req.name,
@@ -91,4 +89,4 @@ async def full_natal_report(
             "idempotency_key": req.idempotency_key,
         }
     )
-    return await natal_report_pdf(request, request_model)
+    return await natal_report_pdf(request_model)

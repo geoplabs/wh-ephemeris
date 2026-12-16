@@ -45,16 +45,6 @@ def _build_report_job_store() -> ReportJobStore:
             raise RuntimeError("DynamoDB report storage requires AUTH_ENABLED=true.")
         if not any(value.strip() for value in os.getenv("API_KEYS", "").split(",")):
             raise RuntimeError("DynamoDB report storage requires a configured API_KEYS value.")
-        identity_secret = os.getenv("REPORT_IDENTITY_HMAC_SECRET", "")
-        if len(identity_secret.encode("utf-8")) < 32:
-            raise RuntimeError(
-                "DynamoDB report storage requires REPORT_IDENTITY_HMAC_SECRET with at least 32 bytes."
-            )
-        owner_secret = os.getenv("REPORT_OWNER_SCOPE_SECRET", "")
-        if len(owner_secret.encode("utf-8")) < 32:
-            raise RuntimeError(
-                "DynamoDB report storage requires a stable REPORT_OWNER_SCOPE_SECRET with at least 32 bytes."
-            )
     table_name = (os.getenv("REPORT_JOBS_TABLE") or "").strip()
     bucket = (os.getenv("S3_BUCKET") or "").strip()
     try:

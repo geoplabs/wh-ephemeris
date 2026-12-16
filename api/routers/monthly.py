@@ -1,17 +1,12 @@
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict
 from typing import Optional, Dict, Any
 
 from ..schemas.charts import ChartInput
 from ..schemas.monthly_viewmodel import MonthlyViewModel
 from ..services.orchestrators.monthly_full import build_viewmodel
-from ..jobs.queue import enqueue_report_job_with_access
-from ..schemas.reports import ReportSubmissionStatus
-from ..services.report_access import (
-    InvalidReportIdentity,
-    guest_access_path,
-    report_submission_identity,
-)
+from ..jobs.queue import enqueue_report_job
+from ..schemas.reports import ReportStatus
 
 router = APIRouter(prefix="/v1/monthly", tags=["monthly"])
 
@@ -86,16 +81,10 @@ class MonthlyReportRequest(MonthlyFullRequest):
     idempotency_key: Optional[str] = None
 
 
-@router.post("/full/report", response_model=ReportSubmissionStatus)
-def monthly_full_report(request: Request, req: MonthlyReportRequest):
-    try:
-        identity = report_submission_identity(request)
-    except InvalidReportIdentity as exc:
-        raise HTTPException(
-            status_code=401, detail="Invalid registered-account assertion."
-        ) from exc
+@router.post("/full/report", response_model=ReportStatus, status_code=202)
+def monthly_full_report(req: MonthlyReportRequest) -> ReportStatus:
     brand = req.branding or {}
-    rid, guest_token = enqueue_report_job_with_access(
+    rid = enqueue_report_job(
         {
             "product": "full_monthly_pdf",
             "monthly_full_request": {
@@ -108,13 +97,10 @@ def monthly_full_report(request: Request, req: MonthlyReportRequest):
             },
             "branding": brand,
             "idempotency_key": req.idempotency_key,
-        },
-        owner_scope_hash=identity.owner_scope_hash,
-        issue_guest_access=identity.is_guest,
+        }
     )
-    return ReportSubmissionStatus(
+    return ReportStatus(
         report_id=rid,
         status="queued",
         download_url=f"/v1/reports/{rid}/download",
-        guest_access_url=guest_access_path(rid, guest_token) if guest_token else None,
     )

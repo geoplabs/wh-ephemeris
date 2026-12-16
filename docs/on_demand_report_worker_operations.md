@@ -1,5 +1,7 @@
 # On-demand report worker operations
 
+**Status reviewed 2026-12-13:** this runbook describes the previous queue-worker rollout design. The WhatHoroscope AWS production resources have been decommissioned, and the target design is under simplification review. Do not use the deployment or rollback procedures below for a live AWS rollout until the new design is approved and this runbook is revised. No Lightsail resources are planned.
+
 ## Phase 6 local validation
 
 Use the isolated report-validation Compose file; it does not alter or reuse the
@@ -52,19 +54,19 @@ The LocalStack volume is retained by default so local report state survives a
 normal stop. Use `down -v` only when intentionally deleting that local test
 data.
 
-## Deployment status
+## Previous deployment status (historical)
 
 The Phase 6 Docker/LocalStack integration and eight-report PDF matrix passed on
 2026-12-11. The opt-in Terraform implementation has not been applied to AWS.
-Before enabling the corresponding customer flows, verify the separate app's
-account-session assertion and guest-link email handling. The API validates the
-signed account assertion and returns `guest_access_url`; it does not send email.
+The app owns account sessions, report ownership, email delivery, and its seven-day
+wrapper token. It calls this API with the server-side API key; the API returns
+report status and never creates user-facing guest URLs or tokens.
 Also subscribe the production on-call address to the alarm topic and complete
 the Phase 7 inventory, backup, and canary steps.
 
-## Phase 7 migration and rollback gates
+## Previous Phase 7 migration and rollback gates (superseded)
 
-The current production release has not been verified to contain a
+The former production release had not been verified to contain a
 report-submission pause. This worktree adds `REPORT_SUBMISSIONS_PAUSED=true` to
 the API; it blocks queued report-creation routes with HTTP 503 and a
 `Retry-After` header while leaving health and status/download routes available.
@@ -78,18 +80,15 @@ if report requests could reach old tasks, block them at the app or ingress until
 all tasks run the pause-aware revision; a rolling deployment alone does not
 pause requests served by old tasks.
 
-A rollback from DynamoDB-backed jobs to the SQLite-only release has not been
-validated in AWS. Do not cut over production submissions until the staging
-rollback rehearsal is complete.
-Guest email delivery is handled by the separate app: the API response supplies
-the guest link, and the app must deliver it for the guest-access workflow to be
-usable. This is an app integration check, not an email service requirement for
-the report API or worker.
-AWS CLI certificate validation must be restored before production inventory.
-The bundled Terraform v1.9.8 passes `fmt -check`, but `validate` currently fails
-because the AWS provider plugin does not respond while loading its schema; a
-plan has not been reviewed. Resolve that before any apply. No AWS resources have
-been changed as part of this preflight.
+A rollback from DynamoDB-backed jobs to the SQLite-only release was not
+validated in AWS. This gate applies only if the previous design is reused.
+Email delivery and guest wrapper links are handled by the separate app. Before
+serving a report, the app verifies its own wrapper token and then proxies API
+status/download requests with the server-side API key.
+AWS resources were decommissioned on 2026-12-13. The AWS CLI certificate issue
+was resolved for the cleanup. The old Terraform configuration and rollout plan
+must be reconciled with the simplified architecture before any resources are
+created again.
 
 Use this rollout order after the gates are complete:
 
@@ -117,7 +116,7 @@ Use this rollout order after the gates are complete:
    submitted.
 5. Disable the pause and submit one authorized test canary for each product
    family. Verify DDB state transitions, SQS acknowledgement, S3 artifact,
-   guest/account access, PDF download, and logs before enabling the production
+   app wrapper authorization, API-key access, PDF download, and logs before enabling the production
    app flow. This task-definition change also requires a rollout; wait for all
    API tasks to be stable before sending canaries.
 6. Keep the DynamoDB-compatible API and worker available during the soak period.
@@ -244,7 +243,7 @@ Initial alarm thresholds are operating defaults, not measured SLAs:
 3. Do not redrive the DLQ message as the retry mechanism. A terminal DynamoDB
    job is intentionally not claimable by ordinary delivery. Retry through the
    authorized product submission path with the same complete request and
-   account idempotency key, or submit a new guest job. That resets the job and
+   same complete request and idempotency key, or submit a new report job. That resets the job and
    outbox together.
 
 ### Gracefully drain the worker
