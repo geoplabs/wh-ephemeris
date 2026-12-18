@@ -272,3 +272,31 @@ def download_monthly_forecast_json(rid: str):
         },
     )
 
+
+@router.get("/{rid}/transit-timeline.json")
+def download_transit_timeline_json(rid: str):
+    """Return the calculated Western or Vedic event data used by the PDF."""
+    job = _get_report_job(rid)
+    if not job:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    if job.get("product") != "transit_timeline_report_pdf":
+        raise HTTPException(status_code=404, detail="TRANSIT_TIMELINE_JSON_NOT_FOUND")
+
+    report_json = STORE.get_report_output(rid, "transit_timeline")
+    if not isinstance(report_json, dict):
+        if job.get("status") == "error":
+            raise HTTPException(
+                status_code=410,
+                detail=job.get("error") or "TRANSIT_TIMELINE_JSON_UNAVAILABLE",
+            )
+        raise HTTPException(status_code=409, detail="TRANSIT_TIMELINE_JSON_NOT_READY")
+
+    return JSONResponse(
+        content=report_json,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Report-Id": rid,
+            "X-Report-Status": str(job.get("status", "unknown")),
+        },
+    )
+

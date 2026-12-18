@@ -612,6 +612,38 @@ def worker_loop() -> None:
                     place_label=request_data.get("place_label"),
                     branding=brand,
                 )
+            elif product == "transit_timeline_report_pdf":
+                request_data = payload.get("transit_report_request")
+                if not request_data:
+                    raise ValueError(
+                        "transit_timeline_report_pdf requires 'transit_report_request'"
+                    )
+                from ..services.transit_report import build_transit_report
+
+                chart_input = request_data.get("chart_input") or {}
+                report_json = asyncio.run(
+                    build_transit_report(
+                        chart_input,
+                        request_data.get("window") or {},
+                        request_data.get("options") or {},
+                        name=request_data.get("name"),
+                        place_label=request_data.get("place_label"),
+                        llm=bool(request_data.get("llm", True)),
+                    )
+                )
+                report_json["pdf_download_url"] = f"/v1/reports/{rid}/download"
+                STORE.store_report_output(
+                    rid,
+                    "transit_timeline",
+                    report_json,
+                    lease_token=lease_token,
+                )
+
+                owner_segment = payload.get("owner_segment")
+                out = _report_pdf_path(rid, owner_segment, lease_token)
+                from ..services.transit_report_pdf import render_transit_report_pdf
+
+                render_transit_report_pdf(report_json, out, branding=brand)
             elif product == "full_yearly_pdf":
                 vm = payload.get("viewmodel")
                 if not vm:
@@ -715,6 +747,7 @@ def worker_loop() -> None:
                 "natal_full_report_pdf",
                 "yearly_forecast_report_pdf",
                 "monthly_forecast_report_pdf",
+                "transit_timeline_report_pdf",
             }:
                 owner_segment = payload.get("owner_segment")
                 storage_key = _report_attempt_storage_key(
