@@ -13,8 +13,9 @@ from datetime import date
 from typing import Any
 
 
-NUMEROLOGY_METHOD_VERSION = "pythagorean-wh-sample-v1"
+NUMEROLOGY_METHOD_VERSION = "pythagorean-wh-sample-v2"
 MASTER_NUMBERS = frozenset({11, 22, 33})
+KARMIC_DEBT_NUMBERS = frozenset({13, 14, 16, 19})
 VOWELS = frozenset("AEIOU")
 LETTER_VALUES = {
     letter: (index % 9) + 1
@@ -34,6 +35,23 @@ def reduce_number(value: int, *, preserve_masters: bool = True) -> int:
             return value
         value = sum(int(digit) for digit in str(value))
     return value
+
+
+def reduction_path(value: int, *, preserve_masters: bool = True) -> list[int]:
+    """Return every value encountered while reducing an integer.
+
+    Keeping the intermediate values lets the report show the compound route
+    behind a reduced result (for example, 49 -> 13 -> 4) without changing the
+    underlying arithmetic convention.
+    """
+    value = abs(int(value))
+    path = [value]
+    while path[-1] > 9:
+        current = path[-1]
+        if preserve_masters and current in MASTER_NUMBERS:
+            break
+        path.append(sum(int(digit) for digit in str(current)))
+    return path
 
 
 def number_base(value: int) -> int:
@@ -83,6 +101,7 @@ def _number_record(label: str, value: int, raw_value: int, calculation: str) -> 
         "display": number_display(value),
         "base": number_base(value),
         "raw_value": raw_value,
+        "reduction_path": reduction_path(raw_value),
         "calculation": calculation,
         "available": True,
     }
@@ -155,6 +174,8 @@ def _pinnacles_and_challenges(birth_date: date, life_path: int) -> dict[str, Any
             ),
             "pinnacle": pinnacles[index],
             "pinnacle_display": number_display(pinnacles[index]),
+            "pinnacle_raw_value": pinnacle_raw_totals[index],
+            "pinnacle_reduction_path": reduction_path(pinnacle_raw_totals[index]),
             "pinnacle_formula": pinnacle_formulas[index],
             "challenge": challenges[index],
             "challenge_formula": challenge_formulas[index],
@@ -328,6 +349,13 @@ def calculate_numerology(
         )}
         for year in range(int(forecast_year), int(forecast_year) + 9)
     ]
+    previous_personal_years = [
+        {
+            "year": year,
+            "number": _cycle_number(month_single + day_single + _cycle_number(year)),
+        }
+        for year in range(max(1, int(forecast_year) - 2), int(forecast_year))
+    ]
     current_stage = next(
         stage for stage in timing["pinnacles"]
         if age >= stage["start_age"] and (stage["end_age"] is None or age <= stage["end_age"])
@@ -359,6 +387,7 @@ def calculate_numerology(
         "current_period": current_period,
         "personal_year": personal_year,
         "personal_years": personal_years,
+        "previous_personal_years": previous_personal_years,
         "personal_months": personal_months,
         "forecast_year_digit_sum": _cycle_number(int(forecast_year)),
     }

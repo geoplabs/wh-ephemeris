@@ -332,6 +332,8 @@ def render_numerology_report_pdf(
     cards = []
     for key in ("life_path", "expression", "soul_urge", "personality", "birthday", "attitude"):
         record = dict(core[key])
+        if key == "expression":
+            record["label"] = "Expression / Destiny"
         record["tagline"] = (
             profile_for(record["value"])["keyword"]
             if record.get("available", True) else "Unavailable"
@@ -354,7 +356,7 @@ def render_numerology_report_pdf(
             "Read the profile first, then use the life-area and timing sections as reflection prompts.")
     contents = [
         ["Your numbers and calculations", "04-05", "Birth date, letter values and core-number audit"],
-        ["The core numbers", "06-10", "Life Path, Expression, Soul Urge, Personality, Birthday and Attitude"],
+        ["The core numbers", "06-10", "Life Path, Expression / Destiny, Soul Urge, Personality, Birthday and Attitude"],
         ["Extended name analysis", "11-13", "Maturity, Balance, Hidden Passion, lessons and distribution"],
         ["Life-area guidance", "14-17", "Career, money, relationships and well-being"],
         ["Long-term cycles", "18-19", "Pinnacles, Challenges and life periods"],
@@ -384,7 +386,7 @@ def render_numerology_report_pdf(
     story.append(_table(date_data, [3.0 * cm, 3.4 * cm, 7.3 * cm, CONTENT_WIDTH - 13.7 * cm], palette, compact=True))
     story.append(_p("CORE-NUMBER REGISTER", styles, "section"))
     core_data = [[_p("NUMBER", styles, "table_head"), _p("RESULT", styles, "table_head"), _p("INPUT / COMPUTATION", styles, "table_head")]]
-    core_data += [[_p(core[key]["label"], styles, "table"), _p(core[key]["display"], styles, "table"), _p(core[key]["calculation"], styles, "table")] for key in ("life_path", "expression", "soul_urge", "personality", "birthday", "attitude")]
+    core_data += [[_p("Expression / Destiny" if key == "expression" else core[key]["label"], styles, "table"), _p(core[key]["display"], styles, "table"), _p(core[key]["calculation"], styles, "table")] for key in ("life_path", "expression", "soul_urge", "personality", "birthday", "attitude")]
     story.append(_table(core_data, [4.1 * cm, 2.3 * cm, CONTENT_WIDTH - 6.4 * cm], palette, compact=True))
     story.append(_p("ADDITIONAL NUMBERS", styles, "section"))
     additional = [
@@ -418,7 +420,7 @@ def render_numerology_report_pdf(
     name_audit = report["name_audit"]
     calc_data = [
         [_p("CALCULATION", styles, "table_head"), _p("RAW SUM", styles, "table_head"), _p("REDUCTION", styles, "table_head"), _p("RESULT", styles, "table_head")],
-        [_p("Expression", styles, "table"), _p(str(name_audit["total"]), styles, "table"), _p("Digit reduction; preserve master", styles, "table"), _p(core["expression"]["display"], styles, "table")],
+        [_p("Expression / Destiny", styles, "table"), _p(str(name_audit["total"]), styles, "table"), _p("Digit reduction; preserve master", styles, "table"), _p(core["expression"]["display"], styles, "table")],
         [_p("Soul Urge", styles, "table"), _p(str(name_audit["vowel_sum"]), styles, "table"), _p("Vowel total", styles, "table"), _p(core["soul_urge"]["display"], styles, "table")],
         [_p("Personality", styles, "table"), _p(str(name_audit["consonant_sum"]), styles, "table"), _p("Consonant total", styles, "table"), _p(core["personality"]["display"], styles, "table")],
     ]
@@ -534,8 +536,8 @@ def render_numerology_report_pdf(
     story.append(PageBreak())
 
     # Page 13: missing values and signature.
-    _header(story, styles, "04 / Extended analysis", "Karmic lessons and name signature",
-            "Traditional terminology is presented as optional symbolic language. Missing values never imply deficiency or punishment.")
+    _header(story, styles, "04 / Extended analysis", "Karmic lessons, debts & name signature",
+            "Traditional terms are optional symbolic language. Missing values and compound labels never imply deficiency, guilt or punishment.")
     lessons = extended["karmic_lessons"]
     story.append(_card("MISSING VALUES", ", ".join(map(str, lessons)) if lessons else "No values are absent from the full name.", CONTENT_WIDTH, styles, palette))
     story.append(Spacer(1, 7))
@@ -555,16 +557,44 @@ def render_numerology_report_pdf(
     sig_data += [[_p(a, styles, "table"), _p(b, styles, "table"), _p(c, styles, "table")] for a, b, c in signature]
     story.append(_p("NAME SIGNATURE", styles, "section"))
     story.append(_table(sig_data, [3.8 * cm, 3.4 * cm, CONTENT_WIDTH - 7.2 * cm], palette, compact=True))
-    compounds = report["compound_notes"]
-    compound_text = (
-        f"The selected profile includes {', '.join(compounds)}."
-        if compounds else
-        "No listed 13/14/16/19 compound appears in Birthday or Maturity."
+    special_numbers = report["special_numbers"]
+    debts = special_numbers["karmic_debt"]
+    debt_text = (
+        "; ".join(
+            f"{item['position']} {item['display']} via "
+            + " -> ".join(map(str, item["reduction_path"]))
+            for item in debts
+        )
+        if debts else
+        "None detected in Life Path, Expression/Destiny, Soul Urge, Personality, Birthday, Maturity or the four Pinnacles under this report's rule."
     )
     story.append(Spacer(1, 6))
-    story.append(_card("COMPOUND-NUMBER NOTE",
-                       f"{compound_text} Some traditions call these karmic-debt compounds. Here they are historical symbolic labels only; they do not imply guilt, predestined hardship or a need to buy remedies.",
-                       CONTENT_WIDTH, styles, palette, accent="#D5A152"))
+    story.append(_card(
+        "KARMIC-DEBT COMPOUNDS",
+        f"{debt_text} Exact reduction paths are shown for transparency; this is a traditional label, not a claim about guilt, past lives or predicted hardship.",
+        CONTENT_WIDTH, styles, palette, accent="#D5A152",
+    ))
+    masters = special_numbers["master_numbers"]
+    master_text = (
+        "; ".join(f"{item['position']} {item['display']}" for item in masters)
+        if masters else
+        "None retained among the core numbers, extended numbers or Pinnacles."
+    )
+    story.append(Spacer(1, 5))
+    story.append(_card("MASTER NUMBERS (11, 22, 33)", master_text, CONTENT_WIDTH, styles, palette))
+    vibration = report["name_vibration"]
+    story.append(Spacer(1, 5))
+    story.append(_card(
+        f"NAME VIBRATION: {vibration['label'].upper()} {vibration['display']}",
+        f"The full birth-name total is {vibration['raw_total']} -> {vibration['display']} under this report's letter mapping.",
+        CONTENT_WIDTH, styles, palette,
+    ))
+    story.append(Spacer(1, 5))
+    story.append(_card(
+        "NAME OPTIMIZATION TIPS (ACCURACY, NOT OUTCOMES)",
+        "For calculation accuracy: " + " ".join(report["name_optimization_tips"]),
+        CONTENT_WIDTH, styles, palette,
+    ))
     story.append(PageBreak())
 
     # Pages 14-17: life-area guidance.
@@ -627,6 +657,14 @@ def render_numerology_report_pdf(
     # Page 20: nine-year cycle.
     _header(story, styles, "07 / Personal timing", "Your nine-year cycle",
             f"Personal Year values for {profile['forecast_year']} through {profile['forecast_year'] + 8}, using a January-to-December calendar.")
+    previous_years = report["previous_personal_years"]
+    if previous_years:
+        previous_text = "; ".join(
+            f"{item['year']} Personal Year {item['number']}"
+            for item in previous_years
+        )
+        story.append(_p(f"PREVIOUS-YEAR REFERENCE: {previous_text}.", styles, "small"))
+        story.append(Spacer(1, 4))
     cycle_rows = []
     for offset in range(0, 9, 3):
         cells = []
@@ -699,6 +737,13 @@ def render_numerology_report_pdf(
     story.append(Spacer(1, 6))
     story.append(_card("USE TIMING AS A PROMPT, NEVER AS A RULE",
                        "Keep medical, financial, legal, family and professional decisions tied to actual constraints, evidence and qualified advice. Do not cancel important care or choose investment dates based on numerology.", CONTENT_WIDTH, styles, palette, accent="#D5A152"))
+    luck = report["lucky_associations"]
+    story.append(Spacer(1, 6))
+    story.append(_card(
+        "LUCKY DATES, COLORS & DIRECTIONS",
+        f"Dates: {luck['dates']} Colors: {luck['colors']} Directions: {luck['directions']}",
+        CONTENT_WIDTH, styles, palette,
+    ))
     story.append(PageBreak())
 
     # Page 35: 30-day practical plan and precautions.
@@ -725,6 +770,8 @@ def render_numerology_report_pdf(
     story.append(_p(report["methodology"]["core_and_name"], styles, "body_tight"))
     story.append(_p("CYCLES AND TIMING RULES", styles, "section"))
     story.append(_p(report["methodology"]["cycles"], styles, "body_tight"))
+    story.append(_p("SPECIAL-NUMBER RULES", styles, "section"))
+    story.append(_p(report["methodology"]["special_numbers"], styles, "body_tight"))
     story.append(Spacer(1, 5))
     story.append(_card("INTERPRETATION AND LIMITATIONS", report["methodology"]["interpretation"], CONTENT_WIDTH, styles, palette, accent="#D5A152"))
 

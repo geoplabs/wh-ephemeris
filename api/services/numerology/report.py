@@ -7,6 +7,7 @@ from datetime import date
 from typing import Any
 
 from .calculator import (
+    KARMIC_DEBT_NUMBERS,
     MASTER_NUMBERS,
     calculate_numerology,
     number_display,
@@ -22,7 +23,7 @@ from .content import (
 )
 
 
-NUMEROLOGY_REPORT_VERSION = "numerology-report-36p-v5"
+NUMEROLOGY_REPORT_VERSION = "numerology-report-36p-v6"
 
 
 _CORE_DIMENSION_COPY: dict[str, dict[str, str]] = {
@@ -221,7 +222,7 @@ def _core_section(key: str, record: dict[str, Any], numbers: dict[str, Any]) -> 
         )
     return {
         "key": key,
-        "label": record["label"],
+        "label": "Expression / Destiny" if key == "expression" else record["label"],
         "display": record["display"],
         "available": record.get("available", True),
         "raw_value": record["raw_value"],
@@ -587,7 +588,8 @@ def _methodology(numbers: dict[str, Any]) -> dict[str, Any]:
             "Use the recorded full birth name in Latin A-Z letters, case-insensitive. Spaces and punctuation are ignored; "
             "A, E, I, O and U are vowels, and Y is a consonant. Letter values repeat from 1 to 9. Preserve 11, 22 and 33 "
             "in final core-number reductions. Transliteration or alternate spellings require confirmation. "
-            "Life Path adds the single-digit month, day and birth-year components, then reduces the sum. Expression is the "
+            "Life Path adds the single-digit month, day and birth-year components, then reduces the sum. Expression, also "
+            "called Destiny in some numerology schools, is the "
             "full-name total; Soul Urge is the vowel total and is unavailable when no A/E/I/O/U vowels are present; Personality is the consonant total and is unavailable when no consonants are present. Birthday reduces the raw day. "
             "Attitude adds reduced month and day. Maturity adds Life Path and retained Expression. Balance adds initials. "
             "Rational Thought adds the first-name raw total and raw birth day. Hidden Passion is the most frequent letter value, "
@@ -604,6 +606,12 @@ def _methodology(numbers: dict[str, Any]) -> dict[str, Any]:
             "life. Personal Year uses reduced month + reduced day + reduced calendar year. Personal Month adds the calendar "
             "month; Personal Day adds the calendar day. Personal cycles reduce to 1-9 and follow the Gregorian calendar "
             "from January 1."
+        ),
+        "special_numbers": (
+            "Karmic-debt compounds 13, 14, 16 and 19 are reported when a reduction path reaches one of those exact values "
+            "in Life Path, Expression/Destiny, Soul Urge, Personality, Birthday, Maturity or a Pinnacle. Master numbers "
+            "11, 22 and 33 are listed when retained as a result in a core number, extended number or Pinnacle. Numerology "
+            "schools differ; these are descriptive conventions, not evidence of debt, rank or a predicted outcome."
         ),
         "interpretation": (
             "Arithmetic is reproducible under this product convention. Interpretations are symbolic editorial prompts, not "
@@ -664,6 +672,10 @@ def build_numerology_report(
         {**item, "profile": profile_for(item["number"])}
         for item in numbers["personal_years"]
     ]
+    previous_personal_years = [
+        {**item, "profile": profile_for(item["number"])}
+        for item in numbers["previous_personal_years"]
+    ]
     birth_day = birth_date.day
     birthday_value = core_numbers["birthday"]["value"]
     birthday_display = (
@@ -671,15 +683,77 @@ def build_numerology_report(
         if birth_day in MASTER_NUMBERS or birth_day == birthday_value
         else f"{birth_day}/{number_display(birthday_value)}"
     )
-    compound_notes = []
-    for label, record in (
+    debt_sources = [
+        ("Life Path", core_numbers["life_path"]),
+        ("Expression / Destiny", core_numbers["expression"]),
+        ("Soul Urge", core_numbers["soul_urge"]),
+        ("Personality", core_numbers["personality"]),
         ("Birthday", core_numbers["birthday"]),
         ("Maturity", ext["maturity"]),
-    ):
-        if record["raw_value"] in {13, 14, 16, 19}:
-            compound_notes.append(
-                f"{label} {record['raw_value']}/{number_display(record['value'])}"
+        *(
+            (
+                f"Pinnacle {stage['stage']}",
+                {
+                    "value": stage["pinnacle"],
+                    "raw_value": stage["pinnacle_raw_value"],
+                    "reduction_path": stage["pinnacle_reduction_path"],
+                },
             )
+            for stage in numbers["timing"]["pinnacles"]
+        ),
+    ]
+    karmic_debts = []
+    for position, record in debt_sources:
+        if not record.get("available", True):
+            continue
+        path = record.get("reduction_path", [record["raw_value"], record["value"]])
+        for compound in path:
+            if compound in KARMIC_DEBT_NUMBERS:
+                karmic_debts.append({
+                    "position": position,
+                    "compound": compound,
+                    "result": record["value"],
+                    "display": f"{compound}/{number_display(record['value'])}",
+                    "reduction_path": path,
+                })
+    master_sources = [
+        (
+            "Expression / Destiny" if key == "expression" else record["label"],
+            record["value"],
+        )
+        for key, record in core_numbers.items()
+    ] + [
+        (record["label"], record["value"])
+        for record in (ext["maturity"], ext["balance"], ext["rational_thought"])
+    ] + [
+        (f"Pinnacle {stage['stage']}", stage["pinnacle"])
+        for stage in numbers["timing"]["pinnacles"]
+    ]
+    master_numbers = [
+        {"position": position, "number": value, "display": number_display(value)}
+        for position, value in master_sources
+        if value in MASTER_NUMBERS
+    ]
+    special_numbers = {
+        "karmic_debt": karmic_debts,
+        "master_numbers": master_numbers,
+        "karmic_debt_rule": _methodology(numbers)["special_numbers"],
+    }
+    compound_notes = [
+        f"{item['position']} {item['display']}"
+        for item in karmic_debts
+    ]
+    name_vibration = {
+        "label": "Expression / Destiny",
+        "display": core_numbers["expression"]["display"],
+        "raw_total": ext["name_total"],
+        "calculation": core_numbers["expression"]["calculation"],
+    }
+    name_optimization_tips = [
+        "Confirm that the exact recorded full birth name, including every given and family name, is spelled as intended.",
+        "Use one confirmed Latin transliteration consistently; alternate spellings produce separate arithmetic results.",
+        "Treat a name change as a new symbolic calculation, not an evidence-based way to improve outcomes. Do not alter legal records or pay for remedies based only on a numerology claim.",
+    ]
 
     return {
         "report_version": NUMEROLOGY_REPORT_VERSION,
@@ -728,12 +802,21 @@ def build_numerology_report(
         "personal_year": numbers["personal_year"],
         "personal_year_profile": annual,
         "personal_years": personal_years,
+        "previous_personal_years": previous_personal_years,
         "monthly_pages": _month_pages(numbers),
         "personal_day_examples": _personal_day_examples(numbers),
         "action_plan": _action_plan(numbers),
         "birthday_display": birthday_value,
         "birthday_display_text": birthday_display,
         "compound_notes": compound_notes,
+        "special_numbers": special_numbers,
+        "name_vibration": name_vibration,
+        "name_optimization_tips": name_optimization_tips,
+        "lucky_associations": {
+            "dates": "Not assigned by this report's Pythagorean method; Personal Days are reflective prompts, not lucky dates.",
+            "colors": "Not calculated by this report's Pythagorean method.",
+            "directions": "Not calculated by this report's Pythagorean method.",
+        },
         "life_path_profile": theme,
         "methodology": _methodology(numbers),
         "cycle_labels": {value: profile_for(value)["keyword"] for value in range(1, 10)},
