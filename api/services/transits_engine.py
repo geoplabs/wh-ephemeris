@@ -463,13 +463,21 @@ def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Di
     default_bodies = ["Moon", "Mercury", "Venus", "Sun", "Mars", "Jupiter", "Saturn"]
     configured_bodies = opts.get("transit_bodies") or default_bodies
     selected_node_name = "MeanNode" if lunar_node == "mean" else "TrueNode"
-    node_aliases = {"truenode", "meannode"}
-    transit_bodies = {
-        selected_node_name
-        if str(body or "").strip().casefold().replace("_", "").replace(" ", "") in node_aliases
-        else body
-        for body in configured_bodies
-    }
+    node_aliases = {"truenode", "meannode", "rahu", "northnode", "northlunarnode"}
+    south_node_aliases = {"ketu", "southnode", "southlunarnode"}
+
+    def _node_token(value: Any) -> str:
+        return str(value or "").strip().casefold().replace("_", "").replace("-", "").replace(" ", "")
+
+    transit_bodies = set()
+    for body in configured_bodies:
+        token = _node_token(body)
+        if token in node_aliases:
+            transit_bodies.add(selected_node_name)
+        elif token in south_node_aliases:
+            transit_bodies.add("Ketu")
+        else:
+            transit_bodies.add(body)
     policy = opts.get("aspects") or {}
     orb_limit = float(policy.get("orb_deg", 3.0))
     aspect_types = policy.get(
@@ -487,8 +495,20 @@ def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Di
         calculation_chart = dict(chart_input)
         calculation_chart["options"] = {**chart_options, "lunar_node": lunar_node}
     natal_map = _natal_positions(calculation_chart)
-    requested_angles = _requested_transit_angles(policy)
     configured_natal_targets = opts.get("natal_targets")
+    requested_ketu_target = (
+        any(_node_token(target) in south_node_aliases for target in configured_natal_targets)
+        if isinstance(configured_natal_targets, (list, tuple, set))
+        else _node_token(configured_natal_targets) in south_node_aliases
+    )
+    if requested_ketu_target:
+        node_position = natal_map.get(selected_node_name) or natal_map.get("TrueNode") or natal_map.get("MeanNode")
+        if node_position is not None:
+            natal_map["Ketu"] = {
+                **node_position,
+                "lon": (float(node_position["lon"]) + 180.0) % 360.0,
+            }
+    requested_angles = _requested_transit_angles(policy)
     if configured_natal_targets is None:
         natal_targets = [
             target
@@ -499,14 +519,17 @@ def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Di
         natal_targets = [_canonical_natal_target(target) for target in configured_natal_targets]
         natal_targets = [
             selected_node_name
-            if str(target or "").strip().casefold().replace("_", "").replace(" ", "") in node_aliases
+            if _node_token(target) in node_aliases
+            else "Ketu" if _node_token(target) in south_node_aliases
             else target
             for target in natal_targets
         ]
     else:
         target = _canonical_natal_target(configured_natal_targets)
-        if str(target or "").strip().casefold().replace("_", "").replace(" ", "") in node_aliases:
+        if _node_token(target) in node_aliases:
             target = selected_node_name
+        elif _node_token(target) in south_node_aliases:
+            target = "Ketu"
         natal_targets = [target]
     # An explicit angle policy is also an upper bound when callers provide a
     # separate natal_targets list. This prevents to_angles from appearing to
@@ -572,6 +595,13 @@ def compute_transits(chart_input: Dict[str,Any], opts: Dict[str,Any]) -> List[Di
         ensure_end=ensure_end_sample,
     ):
         tr = _positions_at(dt)
+        if "Ketu" in transit_bodies:
+            node_position = tr.get(selected_node_name) or tr.get("TrueNode") or tr.get("MeanNode")
+            if node_position is not None:
+                tr["Ketu"] = {
+                    **node_position,
+                    "lon": (float(node_position["lon"]) + 180.0) % 360.0,
+                }
         if opts.get("require_complete_positions") and transit_bodies - set(tr):
             raise ValueError("A requested transit body has no calculated position.")
         # restrict to transit_bodies

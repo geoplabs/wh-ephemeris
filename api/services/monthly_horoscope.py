@@ -778,11 +778,21 @@ def _make_natal_profile(chart: dict[str, Any]) -> dict[str, Any]:
         if not known_time and str(body.get("name") or "").casefold() == "moon":
             continue
         longitude = float(body.get("lon") or 0.0)
+        retrograde = body.get("retrograde")
+        if retrograde is None:
+            retrograde = body.get("retro")
+        if retrograde is None:
+            speed = body.get("speed_lon", body.get("speed"))
+            try:
+                retrograde = float(speed) < 0.0
+            except (TypeError, ValueError, OverflowError):
+                retrograde = False
         body_by_name[str(body.get("name"))] = {
             **body,
             "longitude": longitude,
             "sign_index": _sign_index(longitude),
             "degree_text": _degree_text(longitude),
+            "retrograde": bool(retrograde),
         }
     angles = core.get("angles") or {}
     houses = core.get("houses") or []

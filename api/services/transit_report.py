@@ -44,7 +44,6 @@ _ASPECT_ANGLES = {
     "conjunction": 0.0, "sextile": 60.0, "square": 90.0,
     "trine": 120.0, "quincunx": 150.0, "opposition": 180.0,
 }
-_MAJOR_WESTERN_PLANETS = {"Mars", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto"}
 _REPORT_WESTERN_TRANSITS = ["Mars", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto"]
 _RETROGRADE_PLANETS = ("Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto")
 _AREA_CONFIG = {
@@ -95,6 +94,36 @@ _VEDIC_ASPECT_ORDINALS = {
     1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth",
     6: "sixth", 7: "seventh", 8: "eighth", 9: "ninth", 10: "tenth",
 }
+
+
+def _normalize_western_transit_bodies(values: Any) -> Any:
+    """Normalize common lunar-node names while retaining ordinary body choices."""
+    if not isinstance(values, (list, tuple, set)):
+        return values
+    aliases = {
+        "rahu": "TrueNode", "northnode": "TrueNode", "northlunarnode": "TrueNode",
+        "ketu": "Ketu", "southnode": "Ketu", "southlunarnode": "Ketu",
+        "truenode": "TrueNode", "meannode": "MeanNode",
+    }
+    known_bodies = {
+        name.casefold(): name
+        for name in (
+            "Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn",
+            "Uranus", "Neptune", "Pluto", "Chiron", "TrueNode", "MeanNode",
+            "Ascendant", "Midheaven", "Descendant", "IC",
+        )
+    }
+    normalized: list[Any] = []
+    seen: set[str] = set()
+    for value in values:
+        token = re.sub(r"[^a-z]", "", str(value or "").casefold())
+        canonical = aliases.get(token, known_bodies.get(str(value or "").strip().casefold(), value))
+        key = str(canonical).casefold()
+        if key in seen:
+            continue
+        normalized.append(canonical)
+        seen.add(key)
+    return normalized
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -330,6 +359,9 @@ def _western_events(
     report_options = dict(options)
     if not report_options.get("transit_bodies"):
         report_options["transit_bodies"] = list(_REPORT_WESTERN_TRANSITS)
+    report_options["transit_bodies"] = _normalize_western_transit_bodies(
+        report_options.get("transit_bodies")
+    )
     local_start = datetime.combine(start, time.min, tzinfo=zone)
     local_end = datetime.combine(end + timedelta(days=1), time.min, tzinfo=zone) - timedelta(seconds=1)
     raw_events = compute_transits(
@@ -342,7 +374,7 @@ def _western_events(
             "transit_bodies": report_options.get("transit_bodies"),
             "natal_targets": report_options.get("natal_targets"),
             "aspects": {
-                "orb_deg": float(report_options.get("orb_deg") or 3.0),
+                "orb_deg": float(3.0 if report_options.get("orb_deg") is None else report_options.get("orb_deg")),
                 "types": report_options.get("aspect_types") or [
                     "conjunction", "opposition", "square", "trine", "sextile", "quincunx"
                 ],
@@ -371,18 +403,28 @@ def _western_events(
         tz_name=timezone_name,
     )
     events: list[dict[str, Any]] = []
+    position_cache: dict[str, dict[str, dict[str, Any]]] = {}
     for group in groups:
         context = _event_context(group, natal)
         start_day = date.fromisoformat(context["start_date"])
         end_day = date.fromisoformat(context["end_date"])
-        exact_local = None
-        if context.get("exact_hit_time_utc"):
+        exact_details = _exact_contact_crossings(
+            chart, natal, context, zone, position_cache,
+            forecast_start=start, forecast_end=end,
+        )
+        if not exact_details and context.get("exact_hit_time_utc"):
             try:
-                exact_local = _parse_utc(context["exact_hit_time_utc"]).astimezone(zone).isoformat(timespec="minutes")
+                exact_moment = _parse_utc(context["exact_hit_time_utc"])
+                if start <= exact_moment.astimezone(zone).date() <= end:
+                    position = _positions_at(chart, exact_moment).get(context["transit_body"]) or {}
+                    exact_details = [{
+                        "utc": exact_moment.isoformat(timespec="seconds").replace("+00:00", "Z"),
+                        "local": exact_moment.astimezone(zone).isoformat(timespec="minutes"),
+                        "motion": "retrograde" if float(position.get("speed_lon") or 0.0) < 0.0 else "direct",
+                    }]
             except (ValueError, TypeError, OverflowError):
-                exact_local = None
-        if exact_local is None and context.get("transit_body") in _MAJOR_WESTERN_PLANETS:
-            exact_local = _refine_western_peak(chart, natal, context, zone)
+                exact_details = []
+        exact_local = exact_details[0]["local"] if exact_details else None
         event = {
             "event_type": "western_transit_contact",
             "transit_body": context["transit_body"],
@@ -391,7 +433,6 @@ def _western_events(
             "start_date": start_day.isoformat(),
             "end_date": end_day.isoformat(),
             "contact": context["contact_label"],
-            "interpretation": _transit_event_interpretation(context, "western"),
             "transit_sign": context.get("transit_sign"),
             "natal_sign": context.get("natal_sign"),
             "natal_house": context.get("natal_house"),
@@ -399,15 +440,18 @@ def _western_events(
             "score": context.get("score", 0),
             "evidence": {
                 "method": "sampled_tropical_degree_aspect_scan",
-                "timing_method": "verified_exact_crossing" if exact_local else "sampled_within_orb",
+                "timing_method": "verified_exact_crossings" if exact_details else "sampled_within_orb",
                 "orb_deg": context.get("orb"),
                 "sample_count": context.get("sample_count"),
                 "exact_contact_local": exact_local,
+                "exact_contact_locals": [item["local"] for item in exact_details],
+                "exact_contact_details": exact_details,
                 "motion": context.get("motion"),
                 "phase": context.get("phase"),
                 "zodiac": context.get("zodiac"),
             },
         }
+        event["interpretation"] = _transit_event_interpretation(event, "western")
         events.append(event)
     events.sort(key=lambda item: (item["start_date"], -float(item.get("score") or 0), item["contact"]))
     return events
@@ -417,12 +461,22 @@ def _positions_at(chart: dict[str, Any], when: datetime) -> dict[str, dict[str, 
     moment = when.astimezone(timezone.utc)
     jd = ephem.to_jd_utc(moment.date().isoformat(), moment.strftime("%H:%M:%S.%f"), "UTC")
     settings = chart.get("options") or {}
-    return ephem.positions_ecliptic(
+    positions = ephem.positions_ecliptic(
         jd,
         sidereal=str(chart.get("system")) == "vedic",
         ayanamsha=str(settings.get("ayanamsha") or "lahiri"),
         lunar_node=str(settings.get("lunar_node") or "true"),
     )
+    if "Ketu" not in positions:
+        node_name = "MeanNode" if str(settings.get("lunar_node") or "true").casefold() == "mean" else "TrueNode"
+        node = positions.get(node_name) or positions.get("TrueNode") or positions.get("MeanNode")
+        if node and node.get("lon") is not None:
+            positions["Ketu"] = {
+                **node,
+                "lon": (float(node["lon"]) + 180.0) % 360.0,
+                "lat": -float(node.get("lat") or 0.0),
+            }
+    return positions
 
 
 def _natal_longitude(natal: dict[str, Any], target: str) -> float | None:
@@ -481,6 +535,113 @@ def _refine_western_peak(
     except (KeyError, TypeError, ValueError, OverflowError, ArithmeticError):
         logger.exception("TRANSIT_REPORT_EXACT_CONTACT_REFINEMENT_FAILED")
         return None
+
+
+def _exact_contact_crossings(
+    chart: dict[str, Any],
+    natal: dict[str, Any],
+    group: dict[str, Any],
+    zone: ZoneInfo,
+    position_cache: dict[str, dict[str, dict[str, Any]]],
+    *,
+    forecast_start: date,
+    forecast_end: date,
+) -> list[dict[str, str]]:
+    """Find every numerically bracketed pass inside a sampled contact window."""
+    aspect = str(group.get("aspect") or "").casefold()
+    angle = _ASPECT_ANGLES.get(aspect)
+    transit = str(group.get("transit_body") or "")
+    target = str(group.get("natal_body") or "")
+    natal_lon = _natal_longitude(natal, target)
+    if angle is None or natal_lon is None or not transit:
+        return []
+    try:
+        first_day = date.fromisoformat(str(group["start_date"])[:10])
+        last_day = date.fromisoformat(str(group["end_date"])[:10])
+    except (KeyError, TypeError, ValueError):
+        return []
+
+    local_start = datetime.combine(first_day, time.min, tzinfo=zone)
+    local_end = datetime.combine(last_day + timedelta(days=1), time.min, tzinfo=zone)
+    start_utc = local_start.astimezone(timezone.utc)
+    end_utc = local_end.astimezone(timezone.utc)
+    report_start = datetime.combine(forecast_start, time.min, tzinfo=zone).astimezone(timezone.utc)
+    report_end = datetime.combine(forecast_end + timedelta(days=1), time.min, tzinfo=zone).astimezone(timezone.utc)
+    root_start = max(start_utc - timedelta(days=1), report_start)
+    root_end = min(end_utc + timedelta(days=1), report_end)
+    scan_start = root_start - timedelta(hours=6)
+    scan_end = root_end + timedelta(hours=6)
+    candidates = [natal_lon + angle]
+    if angle not in (0.0, 180.0):
+        candidates.append(natal_lon - angle)
+
+    def positions_at(when: datetime) -> dict[str, dict[str, Any]]:
+        key = when.astimezone(timezone.utc).isoformat(timespec="microseconds")
+        if key not in position_cache:
+            position_cache[key] = _positions_at(chart, when)
+        return position_cache[key]
+
+    def residual(when: datetime, exact_longitude: float) -> float | None:
+        position = positions_at(when).get(transit) or {}
+        value = position.get("lon")
+        try:
+            longitude = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if not math.isfinite(longitude):
+            return None
+        return (longitude - exact_longitude + 180.0) % 360.0 - 180.0
+
+    found: list[datetime] = []
+    step = timedelta(hours=6)
+    for exact_longitude in candidates:
+        previous_time = scan_start
+        previous_value = residual(previous_time, exact_longitude)
+        current_time = min(previous_time + step, scan_end)
+        while current_time > previous_time:
+            current_value = residual(current_time, exact_longitude)
+            if current_value is not None and previous_value is not None:
+                if abs(current_value) <= 1e-8:
+                    root = current_time
+                elif previous_value * current_value < 0.0 and abs(previous_value - current_value) < 180.0:
+                    left, right = previous_time, current_time
+                    left_value = previous_value
+                    for _ in range(48):
+                        midpoint = left + (right - left) / 2
+                        middle_value = residual(midpoint, exact_longitude)
+                        if middle_value is None:
+                            break
+                        if abs(middle_value) <= 1e-8 or (right - left).total_seconds() <= 0.5:
+                            left = right = midpoint
+                            break
+                        if left_value * middle_value <= 0.0:
+                            right = midpoint
+                        else:
+                            left = midpoint
+                            left_value = middle_value
+                    root = left + (right - left) / 2
+                else:
+                    root = None
+                if root is not None and root_start <= root < root_end:
+                    if not found or all(abs((root - item).total_seconds()) > 30 for item in found):
+                        found.append(root)
+            previous_time = current_time
+            previous_value = current_value
+            current_time = min(current_time + step, scan_end)
+
+    details: list[dict[str, str]] = []
+    for root in sorted(found):
+        position = positions_at(root).get(transit) or {}
+        try:
+            speed = float(position.get("speed_lon") or 0.0)
+        except (TypeError, ValueError, OverflowError):
+            speed = 0.0
+        details.append({
+            "utc": root.isoformat(timespec="seconds").replace("+00:00", "Z"),
+            "local": root.astimezone(zone).isoformat(timespec="minutes"),
+            "motion": "retrograde" if speed < 0.0 else "direct",
+        })
+    return details
 
 
 def _julian_to_datetime(jd: float) -> datetime:
@@ -667,9 +828,9 @@ def _eclipse_alerts(
         sign = _ZODIAC_SIGNS[int(longitude // 30.0) % 12]
         contacts: list[dict[str, Any]] = []
         for target_name, target_lon in targets:
+            separation = abs(((longitude - target_lon + 180.0) % 360.0) - 180.0)
             nearest = min(
-                ((aspect, abs(((longitude - target_lon - angle + 180.0) % 360.0) - 180.0))
-                 for aspect, angle in _ASPECT_ANGLES.items()),
+                ((aspect, abs(separation - angle)) for aspect, angle in _ASPECT_ANGLES.items()),
                 key=lambda pair: pair[1],
             )
             if nearest[1] <= 3.0:
@@ -725,7 +886,7 @@ def _build_dashboard(months: list[dict[str, Any]], events: list[dict[str, Any]],
             review = len({event.get("transit_body") for event in month_events if event.get("transit_body") in {"Saturn", "Mars", "Rahu", "Ketu"} and event.get("event_type") in {"gochar_period", "graha_drishti", "gochar_ingress"}})
             labels = ("Jupiter / growth themes", "Review / discipline themes")
         else:
-            significant = [event for event in month_events if event.get("transit_body") in _MAJOR_WESTERN_PLANETS]
+            significant = [event for event in month_events if event.get("event_type") == "western_transit_contact"]
             constructive = len({
                 (event.get("transit_body"), event.get("aspect"), event.get("natal_body"))
                 for event in significant if event.get("aspect") in {"trine", "sextile"}
@@ -778,6 +939,16 @@ def _format_event_window(event: dict[str, Any]) -> str:
     if start_day == end_day:
         return start_day.strftime("%d %b %Y")
     return f"{start_day.strftime('%d %b %Y')} to {end_day.strftime('%d %b %Y')}"
+
+
+def _planetary_link_summary(event: dict[str, Any]) -> str:
+    transit = str(event.get("transit_body") or "the transiting planet")
+    target = str(event.get("natal_body") or "the natal point")
+    transit_meaning = _PLANET_MEANINGS.get(transit, "a changing focus")
+    target_meaning = _PLANET_MEANINGS.get(target, "a personal theme")
+    if transit.casefold() == target.casefold():
+        return f"revisits the natal {transit} theme of {transit_meaning}"
+    return f"links {transit_meaning} with natal {target}'s themes of {target_meaning}"
 
 
 def _transit_event_interpretation(event: dict[str, Any], system: str) -> str:
@@ -837,23 +1008,54 @@ def _transit_event_interpretation(event: dict[str, Any], system: str) -> str:
 
     aspect = str(event.get("aspect") or "contact").casefold()
     aspect_phrase = _ASPECT_PHRASES.get(aspect, "makes a contact with")
+    transit_sign = str(event.get("transit_sign") or "").strip()
+    natal_sign = str(event.get("natal_sign") or "").strip()
+    evidence = event.get("evidence") or {}
+    orb = evidence.get("orb_deg")
+    phase = str(evidence.get("phase") or "").casefold()
+    motion = str(evidence.get("motion") or "").casefold()
+    transit_placement = f" in {transit_sign}" if transit_sign else ""
+    natal_placement = f" in {natal_sign}" if natal_sign else ""
     reading = (
-        f"{transit} {aspect_phrase} your natal {target}. In astrological symbolism, {transit} relates to {transit_meaning}, "
-        f"while natal {target} relates to {target_meaning}."
+        f"{transit}{transit_placement} {aspect_phrase} your natal {target}{natal_placement}. "
+        + "This contact " + _planetary_link_summary(event) + "."
     )
     if house and house_theme:
-        reading += f" In this chart, that placement is in house {house}, associated with {house_theme}."
+        reading += f" Your natal {target} is in house {house}, associated with {house_theme}."
     elif target.casefold() in {"ascendant", "midheaven", "descendant", "ic", "mc"}:
         reading += f" The contact involves the natal {target}, a chart angle used to describe direction and orientation."
     else:
         reading += " Birth-time-dependent house context is not used for this contact."
     if aspect in {"trine", "sextile"}:
-        prompt = "Notice where cooperation or an existing resource makes one measured step easier, and confirm that the practical conditions support it."
-    elif aspect in {"square", "opposition", "quincunx"}:
-        prompt = "Use the timing to identify competing needs, clarify one expectation, and decide what can be adjusted in practical terms."
+        dynamic = "This supportive aspect can make coordination easier, though its value still depends on choices and circumstances."
+        prompt = f"Look for one concrete way to apply {transit_meaning} to {house_theme or target_meaning}, then review the result before expanding the effort."
+    elif aspect == "square":
+        dynamic = "This challenging angle flags friction between the themes; it does not predict failure or call for a dramatic response."
+        prompt = f"Check whether pressure around {transit_meaning} is complicating {house_theme or target_meaning}; set one clear limit and adjust the plan if needed."
+    elif aspect == "opposition":
+        dynamic = "This angle places two needs in contrast, making balance and perspective more useful than an all-or-nothing choice."
+        prompt = f"Compare {transit_meaning} with {house_theme or target_meaning}, clarify what each requires, and choose a workable boundary or compromise."
+    elif aspect == "quincunx":
+        dynamic = "This adjustment aspect can expose an awkward fit in timing or approach; small changes are easier to assess."
+        prompt = f"Notice where {transit_meaning} does not fit smoothly with {house_theme or target_meaning}; change one part of the timing or method and reassess."
     else:
-        prompt = "Observe where these themes overlap before setting a priority or taking on an additional commitment."
-    return reading + " " + prompt + " This is a symbolic reading of the calculated contact, not a guaranteed outcome."
+        dynamic = "This close contact concentrates both themes, which may bring focus as well as intensity."
+        prompt = f"Give {transit_meaning} and {target_meaning} one clear priority; decide what can wait before adding another commitment."
+    reading += " " + dynamic
+    timing_notes = []
+    if orb is not None:
+        try:
+            timing_notes.append(f"the closest reported orb is {float(orb):.2f} degrees")
+        except (TypeError, ValueError, OverflowError):
+            pass
+    if phase in {"applying", "separating"}:
+        timing_notes.append(f"the recorded phase is {phase}")
+    if motion in {"direct", "retrograde"}:
+        timing_notes.append(f"the transit is {motion}")
+    if timing_notes:
+        reading += " Timing evidence: " + "; ".join(timing_notes) + "."
+    reading += " " + prompt + " Treat this as symbolic context, not a guaranteed outcome."
+    return reading
 
 
 def _area_event_relevance(event: dict[str, Any], config: dict[str, Any]) -> int:
@@ -877,7 +1079,7 @@ def _area_narratives(events: list[dict[str, Any]], system: str) -> dict[str, dic
         scored = [
             (event, _area_event_relevance(event, config))
             for event in events
-            if system == "vedic" or event.get("transit_body") in _MAJOR_WESTERN_PLANETS
+            if system == "vedic" or event.get("event_type") == "western_transit_contact"
         ]
         relevant = [item for item in scored if item[1] > 0]
         relevant.sort(key=lambda pair: (-pair[1], -abs(float(pair[0].get("score") or 0.0)), pair[0]["start_date"]))
@@ -903,6 +1105,14 @@ def _area_narratives(events: list[dict[str, Any]], system: str) -> dict[str, dic
             house_context = "These selected contacts reach related natal planets or broad sign periods, rather than directly activating one of this section's main houses."
         else:
             house_context = "No direct natal-house activation stood out under the selected targets and timing settings."
+        if selected:
+            lead = selected[0]
+            chart_link = (
+                f"The clearest personal link is {lead['contact']}; it "
+                f"{_planetary_link_summary(lead)}."
+            )
+        else:
+            chart_link = "No selected close contact provides a direct natal-planet link for this section."
         method_note = (
             "Vedic dates use sidereal Gochar and sign-level Graha Drishti, not degree-exact aspects."
             if system == "vedic" else
@@ -910,10 +1120,10 @@ def _area_narratives(events: list[dict[str, Any]], system: str) -> dict[str, dic
         )
         title = config["title"]
         narrative = (
-            f"For {title.lower()}, the central theme is {config['focus']}. The most relevant calculated windows in this chart are {evidence}. "
-            f"{house_context} Use the planetary symbolism to frame a question, not to assume a result. {config['reader_guidance']} "
-            f"A practical next step is to {config['action'][0].lower() + config['action'][1:]} {method_note} "
-            "Base important choices on current facts, direct communication, and qualified advice where needed."
+            f"For {title.lower()}, the central theme is {config['focus']}. The closest calculated windows are {evidence}. "
+            f"{chart_link} {house_context} {config['reader_guidance']} "
+            f"Micro-action: {config['action']} {method_note} "
+            "Ground consequential choices in current facts and qualified guidance where appropriate."
         )
         result[key] = {
             "title": title,
@@ -1012,6 +1222,8 @@ def _vedic_monthly_fallback(
 
 
 def _monthly_narratives(months: list[dict[str, Any]], events: list[dict[str, Any]], system: str) -> None:
+    forecast_start = date.fromisoformat(str((months[0] if months else {}).get("coverage_from") or "1900-01-01"))
+    forecast_end = date.fromisoformat(str((months[-1] if months else {}).get("coverage_to") or "2999-12-31"))
     for month in months:
         month_start = date.fromisoformat(month["key"] + "-01")
         month_end = date(
@@ -1022,10 +1234,36 @@ def _monthly_narratives(months: list[dict[str, Any]], events: list[dict[str, Any
             event for event in events
             if date.fromisoformat(event["start_date"]) <= month_end
             and date.fromisoformat(event["end_date"]) >= month_start
-            and (system == "vedic" or event.get("transit_body") in _MAJOR_WESTERN_PLANETS)
+            and (system == "vedic" or event.get("event_type") == "western_transit_contact")
         ]
-        ranked = sorted(month_events, key=lambda item: (-abs(float(item.get("score") or 0.0)), item["start_date"]))
+        def monthly_priority(event: dict[str, Any]) -> tuple[int, int, int, float, str]:
+            evidence = event.get("evidence") or {}
+            exact_in_month = any(
+                str(detail.get("local") or "")[:7] == month["key"]
+                for detail in evidence.get("exact_contact_details") or []
+                if isinstance(detail, dict)
+            )
+            try:
+                event_start = date.fromisoformat(str(event["start_date"])[:10])
+                event_end = date.fromisoformat(str(event["end_date"])[:10])
+            except (KeyError, TypeError, ValueError):
+                event_start = event_end = month_start
+            event_changes_in_month = (
+                (month_start <= event_start <= month_end and event_start > forecast_start)
+                or (month_start <= event_end <= month_end and event_end < forecast_end)
+            )
+            duration = max(0, (event_end - event_start).days)
+            return (
+                -int(exact_in_month),
+                -int(event_changes_in_month),
+                duration,
+                -abs(float(event.get("score") or 0.0)),
+                str(event.get("start_date") or ""),
+            )
+
+        ranked = sorted(month_events, key=monthly_priority)
         strongest = _unique_contact_events(ranked, limit=3)
+        month["highlights"] = [event["contact"] for event in strongest]
         evidence = "; ".join(
             f"{event['contact']} ({_format_event_window(event)})" for event in strongest
         ) or "no close transit window was identified by the selected scan settings"
@@ -1036,6 +1274,13 @@ def _monthly_narratives(months: list[dict[str, Any]], events: list[dict[str, Any
         chart_context = (
             " The natal placements connect these contacts with " + ", ".join(house_themes[:2]) + "."
             if house_themes else " The selected contacts do not add a time-dependent natal house emphasis here."
+        )
+        chart_links = []
+        for event in strongest[:2]:
+            chart_links.append(f"{event['contact']} {_planetary_link_summary(event)}")
+        chart_link_note = (
+            " Chart-specific readings: " + "; and ".join(chart_links) + "."
+            if chart_links else " No close natal contact matched the selected scan settings."
         )
         method_note = (
             " Exact degree contacts are not claimed for the Vedic sign-based periods."
@@ -1061,11 +1306,10 @@ def _monthly_narratives(months: list[dict[str, Any]], events: list[dict[str, Any
             )
         else:
             month["narrative"] = (
-                f"The scan counts {count} major-planet window{'s' if count != 1 else ''} during {month['label']}. "
-                f"The clearest chart contacts are {evidence}.{chart_context} The dates show when a calculated contact is active; they do not say that an event must happen. "
-                f"The dashboard records supportive emphasis at {opportunity}/10 and review emphasis at {review}/10. {planning_prompt} "
-                "Keep plans proportionate to current responsibilities, communicate early when expectations change, and use a date as a review prompt rather than a deadline imposed by the forecast."
-                + method_note
+                f"For the dates covered in {month['label']}, the scan found {count} windows for the selected transiting planets. "
+                f"The clearest chart contacts are {evidence}.{chart_context}{chart_link_note} "
+                f"Supportive emphasis is {opportunity}/10 and review emphasis is {review}/10; these editorial indexes describe contact counts, not outcome odds. "
+                f"{planning_prompt} Let current facts guide decisions. {method_note}"
             )
         month["selected_event_ids"] = [event["id"] for event in strongest]
 
@@ -1075,7 +1319,7 @@ def _overview_narrative(
 ) -> str:
     major = [
         event for event in events
-        if system == "vedic" or event.get("transit_body") in _MAJOR_WESTERN_PLANETS
+        if system == "vedic" or event.get("event_type") == "western_transit_contact"
     ]
     leading_events = _unique_contact_events(sorted(
         major, key=lambda item: (-abs(float(item.get("score") or 0.0)), item["start_date"])
@@ -1096,7 +1340,7 @@ def _overview_narrative(
     )
     return (
         f"Across {start.strftime('%d %B %Y')} through {end.strftime('%d %B %Y')}, the {system.title()} scan identified "
-        f"{len(major)} major-planet windows under the selected settings. The most represented transiting bodies are "
+        f"{len(major)} calculated transit windows under the selected settings. The most represented transiting bodies are "
         f"{', '.join(bodies) if bodies else 'none'}; the highest-salience contacts include {contact_summary}. "
         f"More windows are grouped in {month_summary}. {method} The dashboard compares supportive emphasis with review emphasis by month. "
         "These indexes describe the report's calculated event mix, not probabilities or predicted outcomes. Use the month pages to compare symbolic timing with your actual responsibilities, relationships, and resources. "
@@ -1108,15 +1352,27 @@ def _peak_calendar(events: list[dict[str, Any]], system: str) -> list[dict[str, 
     entries: list[dict[str, Any]] = []
     for event in events:
         if system == "western":
-            if event.get("transit_body") not in _MAJOR_WESTERN_PLANETS:
+            if event.get("event_type") != "western_transit_contact":
                 continue
             evidence = event.get("evidence") or {}
-            exact = evidence.get("exact_contact_local")
-            entries.append({
-                "event_id": event["id"], "date": (exact or event["start_date"])[:16],
-                "contact": event["contact"], "status": "verified exact contact" if exact else "sampled window; exact crossing unverified",
-                "event_type": event["event_type"], "exact": bool(exact),
-            })
+            exact_details = evidence.get("exact_contact_details") or []
+            if exact_details:
+                for detail in exact_details:
+                    motion = str(detail.get("motion") or "").strip()
+                    motion_note = f" ({motion})" if motion else ""
+                    entries.append({
+                        "event_id": event["id"], "date": str(detail.get("local") or "")[:16],
+                        "contact": event["contact"],
+                        "status": "verified exact contact" + motion_note,
+                        "event_type": event["event_type"], "exact": True,
+                    })
+            else:
+                entries.append({
+                    "event_id": event["id"], "date": event["start_date"][:16],
+                    "contact": event["contact"],
+                    "status": "sampled window; exact crossing unverified",
+                    "event_type": event["event_type"], "exact": False,
+                })
         elif event.get("event_type") == "gochar_ingress":
             evidence = event.get("evidence") or {}
             exact = evidence.get("exact_time_local")
@@ -1147,11 +1403,11 @@ def _methodology(chart: dict[str, Any], settings: dict[str, Any], system: str) -
     else:
         calculation = (
             "Tropical planetary longitudes are calculated with the configured ephemeris and scanned at the requested cadence. Natal contacts are grouped into local-calendar windows. "
-            "Exact peak times are shown only after a numerical crossing is bracketed and refined; remaining dates are labelled as sampled windows."
+            "Every contact window is searched for repeated exact crossings, including retrograde return passes. Exact times are shown only after a numerical crossing is bracketed and refined; remaining dates are labelled as sampled windows."
         )
     backend = "moseph" if (os.getenv("EPHEMERIS_BACKEND") or "swieph").strip().casefold() == "moseph" else "swieph"
     dashboard_method = (
-        "Monthly scores use a 0-10 editorial scale: Western counts distinct major-planet aspect/target contacts by supportive or review aspect class; "
+        "Monthly scores use a 0-10 editorial scale: Western counts distinct selected-planet aspect/target contacts by supportive or review aspect class; "
         "Vedic counts distinct Jupiter versus Saturn/Mars/Rahu/Ketu influences. The displayed score is rounded from 2.5 times the square root of the count."
     )
     return {
@@ -1175,6 +1431,7 @@ def _methodology(chart: dict[str, Any], settings: dict[str, Any], system: str) -
             "Well-being language is reflective and is not medical diagnosis or treatment guidance.",
             "Financial themes are not investment, tax, or legal advice.",
             "When birth time is unknown, time-dependent angles and houses are omitted.",
+            "Exact transit timing is conditional on the supplied birth date, time, place, and time zone; approximate birth times can shift time-sensitive natal placements, houses, and contacts.",
         ],
     }
 
@@ -1193,11 +1450,15 @@ async def _interpret_with_llm(report: dict[str, Any]) -> tuple[str, str, int]:
             "id": item["id"],
             "type": item["event_type"],
             "contact": item["contact"],
+            "transit_body": item.get("transit_body"),
+            "natal_body": item.get("natal_body"),
+            "aspect": item.get("aspect"),
             "start_date": item["start_date"],
             "end_date": item["end_date"],
             "transit_sign": item.get("transit_sign"),
             "natal_sign": item.get("natal_sign"),
             "natal_house": item.get("natal_house"),
+            "natal_house_theme": item.get("natal_house_theme"),
             "calculation_evidence": item.get("evidence"),
         }
         for item in events
@@ -1217,7 +1478,9 @@ async def _interpret_with_llm(report: dict[str, Any]) -> tuple[str, str, int]:
     system_prompt = (
         "You write careful, reflective astrology report copy. Use only the supplied calculated evidence. "
         "Do not invent dates, chart facts, guaranteed outcomes, medical claims, or financial promises. "
-        "Use non-deterministic language and practical reflection prompts. " + method + " Return only valid JSON."
+        "Use non-deterministic language and practical reflection prompts. For each contact, explain both planetary themes, "
+        "the aspect dynamic, and the supplied natal house when present. Do not claim an exact time unless exact crossing evidence is supplied. "
+        + method + " Return only valid JSON."
     )
     user_prompt = json.dumps(
         {
@@ -1236,7 +1499,14 @@ async def _interpret_with_llm(report: dict[str, Any]) -> tuple[str, str, int]:
                 for key, value in (report.get("life_areas") or {}).items()
             },
             "months": [
-                {"key": item.get("key"), "label": item.get("label"), "event_count": item.get("event_count"), "highlights": item.get("highlights")}
+                {
+                    "key": item.get("key"), "label": item.get("label"),
+                    "coverage_from": item.get("coverage_from"),
+                    "coverage_to": item.get("coverage_to"),
+                    "partial_period": item.get("partial_period"),
+                    "event_count": item.get("event_count"),
+                    "highlights": item.get("highlights"),
+                }
                 for item in report.get("monthly_timeline") or []
             ],
             "response_shape": {
@@ -1339,6 +1609,15 @@ async def build_transit_report(
     from .chart_settings import normalize_chart_settings
 
     chart = _normalize_month_chart(normalize_chart_settings(chart_input))
+    options = dict(options or {})
+    if chart["system"] == "western":
+        options["transit_bodies"] = _normalize_western_transit_bodies(
+            options.get("transit_bodies") or _REPORT_WESTERN_TRANSITS
+        )
+        options["aspect_types"] = options.get("aspect_types") or [
+            "conjunction", "opposition", "square", "trine", "sextile", "quincunx"
+        ]
+        options["orb_deg"] = 3.0 if options.get("orb_deg") is None else float(options["orb_deg"])
     start = date.fromisoformat(str(window.get("from") or window.get("start")))
     end = date.fromisoformat(str(window.get("to") or window.get("end")))
     timezone_name = str((chart.get("place") or {}).get("tz") or "UTC")
@@ -1362,6 +1641,11 @@ async def build_transit_report(
             1 if month_start.month == 12 else month_start.month + 1,
             1,
         ) - timedelta(days=1)
+        covered_start = max(start, month_start)
+        covered_end = min(end, month_end)
+        month["coverage_from"] = covered_start.isoformat()
+        month["coverage_to"] = covered_end.isoformat()
+        month["partial_period"] = covered_start != month_start or covered_end != month_end
         month_events = [
             event for event in events
             if date.fromisoformat(event["start_date"]) <= month_end
@@ -1369,7 +1653,7 @@ async def build_transit_report(
         ]
         focused_events = [
             event for event in month_events
-            if chart["system"] == "vedic" or event.get("transit_body") in _MAJOR_WESTERN_PLANETS
+            if chart["system"] == "vedic" or event.get("event_type") == "western_transit_contact"
         ]
         month["event_count"] = len(focused_events)
         month["all_event_count"] = len(month_events)
@@ -1410,6 +1694,22 @@ async def build_transit_report(
         and (chart.get("time_known", True) is not False or target != "Moon")
         and (not requested_vedic_targets or target.casefold() in requested_vedic_target_names)
     ]
+    configured_western_targets = options.get("natal_targets")
+    if chart["system"] == "western":
+        if configured_western_targets is None:
+            western_targets = list((natal.get("body_by_name") or {}).keys())
+            if chart.get("time_known", True) is not False:
+                if (natal.get("angles") or {}).get("ascendant") is not None:
+                    western_targets.append("Ascendant")
+                if (natal.get("angles") or {}).get("mc") is not None:
+                    western_targets.append("Midheaven")
+        elif isinstance(configured_western_targets, (list, tuple, set)):
+            western_targets = [str(item) for item in configured_western_targets]
+        else:
+            western_targets = [str(configured_western_targets)]
+        report_western_targets = list(dict.fromkeys(western_targets))
+    else:
+        report_western_targets = None
     report: dict[str, Any] = {
         "meta": {
             "product": "transit_timeline_report",
@@ -1440,7 +1740,7 @@ async def build_transit_report(
         "settings": {
             "sampling": "daily sign scan" if chart["system"] == "vedic" else f"every {int(options.get('step_days') or 1)} day(s)",
             "transit_bodies": options.get("transit_bodies") or default_transits,
-            "natal_targets": report_vedic_targets if chart["system"] == "vedic" else options.get("natal_targets"),
+            "natal_targets": report_vedic_targets if chart["system"] == "vedic" else report_western_targets,
             "aspect_types": options.get("aspect_types") if chart["system"] == "western" else None,
             "orb_deg": options.get("orb_deg", 3.0) if chart["system"] == "western" else None,
         },
@@ -1462,10 +1762,15 @@ async def build_transit_report(
     }
     report["annual_dashboard"] = _build_dashboard(monthly_timeline, events, chart["system"])
     _monthly_narratives(monthly_timeline, events, chart["system"])
+    report["annual_dashboard"] = _build_dashboard(monthly_timeline, events, chart["system"])
     report["life_areas"] = _area_narratives(events, chart["system"])
     report["overview"] = _overview_narrative(start, end, events, monthly_timeline, chart["system"])
     report["major_transits"] = _unique_contact_events(sorted(
-        [event for event in events if event.get("transit_body") in _MAJOR_WESTERN_PLANETS or event.get("transit_body") in {"Rahu", "Ketu"}],
+        [
+            event for event in events
+            if (chart["system"] == "western" and event.get("event_type") == "western_transit_contact")
+            or (chart["system"] == "vedic" and event.get("transit_body") in _VEDIC_TRANSIT_BODIES)
+        ],
         key=lambda item: (-abs(float(item.get("score") or 0.0)), item["start_date"], item["contact"]),
     ), limit=10)
     report["exact_peak_calendar"] = _peak_calendar(events, chart["system"])

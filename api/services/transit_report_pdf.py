@@ -237,8 +237,26 @@ def _event_card(event: dict[str, Any], styles: dict[str, ParagraphStyle], palett
     when = str(event.get("start_date") or "")
     if event.get("end_date") and event.get("end_date") != when:
         when += " to " + str(event["end_date"])
+    exact_details = evidence.get("exact_contact_details") or []
+    exact_labels = []
+    for detail in exact_details:
+        if not isinstance(detail, dict) or not detail.get("local"):
+            continue
+        local = str(detail["local"])
+        motion = str(detail.get("motion") or "").strip()
+        try:
+            local_dt = datetime.fromisoformat(local)
+            local_label = local_dt.strftime("%d %b %Y, %H:%M")
+            offset = local_dt.strftime("%z")
+            if len(offset) == 5:
+                local_label += f" UTC{offset[:3]}:{offset[3:]}"
+        except ValueError:
+            local_label = local
+        exact_labels.append(local_label + (f" ({motion})" if motion else ""))
     exact = evidence.get("exact_contact_local")
-    if exact:
+    if exact_labels:
+        when += "  |  verified exact pass" + ("es " if len(exact_labels) != 1 else " ") + "; ".join(exact_labels)
+    elif exact:
         when += "  |  verified exact contact " + str(exact)
     else:
         when += "  |  sampled contact window"
@@ -529,6 +547,14 @@ def _build_natal_page(story: list[Any], report: dict[str, Any], styles: dict[str
         sign = str(body.get("sign") or "")
         degree = str(body.get("degree_text") or "")
         house = body.get("house")
+        retrograde = body.get("retrograde")
+        if retrograde is None:
+            retrograde = body.get("retro")
+        if retrograde is None:
+            try:
+                retrograde = float(body.get("speed_lon", body.get("speed")) or 0.0) < 0.0
+            except (TypeError, ValueError, OverflowError):
+                retrograde = False
         body_rows.append([
             _paragraph_with_glyph(name, planet_glyph(name), styles["body_tight"]),
             _paragraph_with_glyph(
@@ -537,7 +563,7 @@ def _build_natal_page(story: list[Any], report: dict[str, Any], styles: dict[str
                 styles["body_tight"],
             ),
             _paragraph(str(house) if house is not None else "Not used", styles["body_tight"]),
-            _paragraph("Retrograde" if body.get("retrograde") else "Direct", styles["body_tight"]),
+            _paragraph("Retrograde" if retrograde else "Direct", styles["body_tight"]),
         ])
     planet_table = Table(body_rows, colWidths=[1.9 * cm, 3.0 * cm, 1.5 * cm, 2.0 * cm], repeatRows=1)
     planet_table.setStyle(_table_style(palette, compact=True))
@@ -598,6 +624,16 @@ def _build_dashboard_page(story: list[Any], report: dict[str, Any], styles: dict
     story.extend(_section_heading(styles, "Section 02", "Opportunity vs. review dashboard", f"Monthly event prominence across {_format_month_range(months)}. The chart compares supportive emphasis with periods that may call for review."))
     story.append(_ExposureChart(dashboard.get("rows") or [], CONTENT_WIDTH, styles))
     story.extend([Spacer(1, 0.15 * cm), _paragraph(dashboard.get("scale") or "Editorial index, not a probability.", styles["small"])])
+    partial_months = [item for item in months if item.get("partial_period")]
+    if partial_months:
+        coverage = "; ".join(
+            f"{item.get('label')}: {item.get('coverage_from')} to {item.get('coverage_to')}"
+            for item in partial_months
+        )
+        story.append(_paragraph(
+            "Partial-month coverage: " + coverage + ". Dashboard scores include only the dates inside the selected forecast window.",
+            styles["small"],
+        ))
     story.extend([_paragraph("Period overview", styles["section"]), _paragraph(report.get("overview") or "", styles["body_tight"])])
     ranked_opportunity = sorted(months, key=lambda item: (-int(item.get("opportunity_index") or 0), item["key"]))[:3]
     ranked_review = sorted(months, key=lambda item: (-int(item.get("review_index") or 0), item["key"]))[:3]
@@ -722,7 +758,7 @@ def _build_eclipse_page(story: list[Any], report: dict[str, Any], styles: dict[s
         contacts = item.get("natal_contacts_within_3_degrees") or []
         contact_text = "; ".join(
             f"{contact['aspect']} natal {contact['natal_point']} ({contact['orb_deg']} deg orb)"
-            for contact in contacts[:4]
+            for contact in contacts
         ) or "No major natal contact within 3 degrees"
         rows = [
             [_paragraph(item.get("title"), styles["card_title"])],
@@ -753,6 +789,13 @@ def _build_month_page(story: list[Any], month: dict[str, Any], report: dict[str,
     count = int(month.get("event_count") or 0)
     story.extend(_section_heading(styles, f"Month {index:02d} / {len(report.get('monthly_timeline') or [])}", month.get("label") or "Monthly forecast", "A focused view of the chart contacts and sign-based windows active during this month."))
     scoreline = f"Supportive emphasis: {month.get('opportunity_index', 0)}/10  |  Review emphasis: {month.get('review_index', 0)}/10  |  Calculated windows: {count}"
+    if month.get("partial_period"):
+        try:
+            coverage_start = datetime.strptime(str(month.get("coverage_from")), "%Y-%m-%d").strftime("%d %b")
+            coverage_end = datetime.strptime(str(month.get("coverage_to")), "%Y-%m-%d").strftime("%d %b")
+            scoreline += f"  |  Partial-period coverage: {coverage_start} to {coverage_end}"
+        except (TypeError, ValueError):
+            pass
     summary_table = Table([[_paragraph(scoreline, styles["body_tight"])]], colWidths=[CONTENT_WIDTH])
     summary_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor(palette["pale_blue"])),
@@ -764,8 +807,11 @@ def _build_month_page(story: list[Any], month: dict[str, Any], report: dict[str,
     chosen = set(month.get("selected_event_ids") or [])
     month_start = str(month.get("key") or "") + "-01"
     month_end = str(month.get("key") or "") + "-31"
-    event_list = [event for event in report.get("events") or []
-                  if event.get("id") in chosen or (event.get("start_date", "") <= month_end and event.get("end_date", "") >= month_start)]
+    if chosen:
+        event_list = [event for event in report.get("events") or [] if event.get("id") in chosen]
+    else:
+        event_list = [event for event in report.get("events") or []
+                      if event.get("start_date", "") <= month_end and event.get("end_date", "") >= month_start]
     event_list.sort(key=lambda item: (-abs(float(item.get("score") or 0.0)), item.get("start_date", "")))
     story.extend([_paragraph("Peak windows to keep in view", styles["section"])])
     if not event_list:
