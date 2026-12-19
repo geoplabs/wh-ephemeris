@@ -22,6 +22,7 @@ from ..schemas.yearly_forecast_report import YearlyForecastQueuedReportRequest
 from ..schemas.monthly_forecast_report import MonthlyForecastQueuedReportRequest
 from ..schemas.natal_report import NatalReportRequest
 from ..schemas.transit_report import TransitReportRequest
+from ..schemas.numerology_report import NumerologyReportRequest
 from ..schemas.reports import ReportStatus
 from ..services.career_forecast_llm import generate_career_forecast_interpretation
 from ..services.career_event_narrative import enrich_career_event_forecast
@@ -32,6 +33,7 @@ from ..services.orchestrators.karma_pastlife import build_karma_pastlife
 from ..services.orchestrators.spiritual_growth import build_spiritual_growth
 from ..services.forecast_reports import _owner_segment
 from ..services.chart_settings import normalize_chart_settings
+from ..services.numerology import NUMEROLOGY_METHOD_VERSION, NUMEROLOGY_REPORT_VERSION
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/products", tags=["products"])
@@ -666,6 +668,103 @@ async def transit_timeline_report_pdf(req: TransitReportRequest = Body(...)) -> 
         logger.exception("TRANSIT_REPORT_QUEUE_ERROR")
         raise HTTPException(
             status_code=500, detail="Failed to queue transit timeline report."
+        ) from exc
+
+
+def _numerology_report_fingerprint(
+    req: NumerologyReportRequest, prepared_date: date
+) -> str:
+    identity = {
+        "product": "numerology_report_pdf",
+        "pipeline_version": NUMEROLOGY_REPORT_VERSION,
+        "method_version": NUMEROLOGY_METHOD_VERSION,
+        "request": req.model_dump(mode="json", exclude_none=True),
+    }
+    # The prepared date controls the displayed report date and current age/
+    # Pinnacle stage. Match the career report policy: unkeyed requests refresh
+    # when that date changes; an explicit idempotency key keeps its original
+    # report identity stable.
+    if req.idempotency_key is None:
+        identity["as_of_date"] = prepared_date.isoformat()
+    encoded = json.dumps(identity, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return "numerology-report-request-v1:" + hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _numerology_report_status(report_id: str) -> ReportStatus:
+    job = STORE.get(report_id)
+    if job is None:
+        raise RuntimeError("Queued numerology report metadata is unavailable")
+    return ReportStatus(
+        report_id=report_id,
+        status=job["status"],
+        download_url=(f"/v1/reports/{report_id}/download" if job["status"] != "error" else None),
+        error=job.get("error"),
+    )
+
+
+def _existing_numerology_report(request_fingerprint: str) -> ReportStatus | None:
+    report_id = _find_existing_report_id(request_fingerprint)
+    if not report_id:
+        return None
+    job = STORE.get(report_id)
+    if job and job.get("status") == "error":
+        return None
+    return _numerology_report_status(report_id)
+
+
+@router.post(
+    "/numerology/report",
+    response_model=ReportStatus,
+    status_code=202,
+    summary="Queue a detailed Pythagorean numerology PDF",
+)
+async def numerology_report_pdf(req: NumerologyReportRequest = Body(...)) -> ReportStatus:
+    """Queue the fixed-structure numerology report in the shared PDF worker."""
+    try:
+        prepared_date = datetime.now(timezone.utc).date()
+        if req.birth_date > prepared_date:
+            raise HTTPException(status_code=422, detail="birth_date cannot be in the future.")
+        request_fingerprint = _numerology_report_fingerprint(req, prepared_date)
+        existing = await run_in_threadpool(
+            _existing_numerology_report,
+            request_fingerprint,
+        )
+        if existing is not None:
+            return existing
+
+        owner_segment = _owner_segment(
+            {}, {"customer_id": req.customer_id} if req.customer_id else {}
+        )
+        request_data = {
+            "birth_date": req.birth_date.isoformat(),
+            "full_birth_name": req.full_birth_name,
+            "forecast_year": req.forecast_year,
+            "prepared_date": prepared_date.isoformat(),
+        }
+        report_id = await run_in_threadpool(
+            enqueue_report_job,
+            {
+                "product": "numerology_report_pdf",
+                "numerology_report_request": request_data,
+                "owner_segment": owner_segment,
+                "branding": (
+                    req.branding.model_dump(mode="json", exclude_none=True)
+                    if req.branding
+                    else {}
+                ),
+                "idempotency_key": req.idempotency_key,
+            },
+            request_fingerprint=request_fingerprint,
+        )
+        return await run_in_threadpool(_numerology_report_status, report_id)
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:  # pragma: no cover - unexpected runtime
+        logger.exception("NUMEROLOGY_REPORT_QUEUE_ERROR")
+        raise HTTPException(
+            status_code=500, detail="Failed to queue numerology report."
         ) from exc
 
 

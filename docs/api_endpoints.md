@@ -827,3 +827,49 @@ These endpoints share the same request payloads as their `/full` counterparts an
 ---
 
 This document should be kept in sync with the FastAPI routers and Pydantic schema definitions whenever new endpoints or fields are introduced.
+
+## Detailed numerology report
+
+### `POST /v1/products/numerology/report`
+
+Queues the 36-page personalized Pythagorean numerology PDF through the shared
+report worker. It includes the calculation audit, six core numbers, extended
+name analysis, life-area guidance, Pinnacles and Challenges, Personal Year and
+month-by-month calendars, practical prompts, and the calculation method.
+
+**Request JSON**:
+```json
+{
+  "birth_date": "1992-09-14",
+  "full_birth_name": "Mira Ananya Kapoor",
+  "forecast_year": 2027,
+  "customer_id": "customer-123",
+  "idempotency_key": "numerology-2027-sample-001",
+  "branding": { "primary_hex": "#C53030" }
+}
+```
+
+`birth_date` is the full Gregorian date. `full_birth_name` must use the exact
+recorded spelling in Latin A-Z letters; the calculator ignores spaces and
+punctuation, treats A/E/I/O/U as vowels, and treats Y as a consonant. Digits,
+diacritics, symbols and non-Latin letters are rejected instead of silently
+discarded. If the submitted spelling contains no A/E/I/O/U vowel or no
+consonants, the corresponding Soul Urge or Personality result is marked
+unavailable rather than presented as zero. Obtain confirmation before
+transliterating a name from another script. The endpoint
+uses the report's documented method version `pythagorean-wh-sample-v1`; it does
+not call Swiss Ephemeris or an external numerology service.
+
+The report's prepared date, completed age, and current Pinnacle/Period stage
+use the API's UTC calendar date captured when the request is queued. The
+requested `forecast_year` is independent and controls the annual/monthly cycle
+pages.
+
+The response uses the shared report status shape. Poll
+`GET /v1/reports/{report_id}` and download the completed PDF from
+`/v1/reports/{report_id}/download`.
+
+The calculations are deterministic. Interpretations are symbolic editorial
+prompts; this endpoint does not call an LLM. The PDF includes the calculation
+method and limits on using the reading for health, financial, relationship,
+or safety decisions.

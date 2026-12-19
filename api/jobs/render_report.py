@@ -366,6 +366,28 @@ def worker_loop() -> None:
                     branding=brand,
                     template_name="monthly_horoscope.html.j2",
                 )
+            elif product == "numerology_report_pdf":
+                request_data = payload.get("numerology_report_request")
+                if not request_data:
+                    raise ValueError(
+                        "numerology_report_pdf requires 'numerology_report_request'"
+                    )
+                from ..services.numerology import build_numerology_report
+                from ..services.numerology.pdf import render_numerology_report_pdf
+
+                report_json = build_numerology_report(
+                    birth_date=date.fromisoformat(request_data["birth_date"]),
+                    full_birth_name=request_data["full_birth_name"],
+                    forecast_year=int(request_data["forecast_year"]),
+                    as_of_date=date.fromisoformat(request_data["prepared_date"]),
+                )
+                owner_segment = payload.get("owner_segment")
+                out = _report_pdf_path(rid, owner_segment, lease_token)
+                render_numerology_report_pdf(
+                    report_json,
+                    out,
+                    branding=brand,
+                )
             elif product == "compatibility_pdf":
                 from ..services.narratives.assembler import interpret_compatibility
 
@@ -748,6 +770,7 @@ def worker_loop() -> None:
                 "yearly_forecast_report_pdf",
                 "monthly_forecast_report_pdf",
                 "transit_timeline_report_pdf",
+                "numerology_report_pdf",
             }:
                 owner_segment = payload.get("owner_segment")
                 storage_key = _report_attempt_storage_key(
