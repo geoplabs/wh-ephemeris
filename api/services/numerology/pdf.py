@@ -29,13 +29,12 @@ from ..reportlab_branding import (
     register_reportlab_fonts,
     report_palette,
 )
-from .calculator import number_display
-from .content import LIFE_AREA_ACTIONS, MONTH_HEADLINES, MONTH_MICRO_ACTIONS, profile_for
+from .content import LIFE_AREA_ACTIONS, profile_for
 
 
 PAGE_WIDTH, PAGE_HEIGHT = A4
 EXPECTED_PAGE_COUNT = 36
-REPORT_LABEL = "NUMEROLOGY / PYTHAGOREAN SYSTEM"
+REPORT_LABEL = "NUMEROLOGY / PYTHAGOREAN-STYLE METHOD"
 CONTENT_WIDTH = PAGE_WIDTH - 3.2 * cm
 MONTHDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
@@ -75,8 +74,8 @@ def _styles(palette: dict[str, str]) -> dict[str, ParagraphStyle]:
         ),
         "body_tight": ParagraphStyle(
             "NumerologyBodyTight", parent=base["BodyText"], fontName="Inter",
-            fontSize=7.8, leading=10.2, textColor=colors.HexColor(palette["ink"]),
-            spaceAfter=3,
+            fontSize=8.2, leading=10.9, textColor=colors.HexColor(palette["ink"]),
+            spaceAfter=3.5,
         ),
         "small": ParagraphStyle(
             "NumerologySmall", parent=base["BodyText"], fontName="Inter",
@@ -94,8 +93,8 @@ def _styles(palette: dict[str, str]) -> dict[str, ParagraphStyle]:
         ),
         "card_title": ParagraphStyle(
             "NumerologyCardTitle", parent=base["Heading3"], fontName="Inter-Bold",
-            fontSize=8.6, leading=10.6, textColor=colors.HexColor(palette["navy"]),
-            spaceAfter=3,
+            fontSize=8.9, leading=11.0, textColor=colors.HexColor(palette["navy"]),
+            spaceAfter=3.5,
         ),
         "label": ParagraphStyle(
             "NumerologyLabel", parent=base["Normal"], fontName="Inter-Bold",
@@ -175,8 +174,8 @@ def _card(title: str, body: str, width: float, styles: dict[str, ParagraphStyle]
         ("LINEBEFORE", (0, 0), (0, -1), 2.3, colors.HexColor(accent or palette["primary"])),
         ("LEFTPADDING", (0, 0), (-1, -1), 7),
         ("RIGHTPADDING", (0, 0), (-1, -1), 7),
-        ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
     ]))
     return card
@@ -315,8 +314,9 @@ def render_numerology_report_pdf(
     story.append(_p(f"{profile['forecast_year']} PERSONAL CYCLES", styles, "section"))
     story.append(_p("Understand your numbers. Reflect on your choices.", styles, "deck"))
     story.append(Spacer(1, 1.0 * cm))
-    story.append(_card("PYTHAGOREAN NUMEROLOGY | BIRTH DATE & FULL BIRTH NAME",
-                       f"Method: {report['method']}", CONTENT_WIDTH, styles, palette))
+    story.append(_card("PYTHAGOREAN-STYLE NUMEROLOGY | BIRTH DATE & FULL BIRTH NAME",
+                       "Product-defined letter and reduction rules; see the calculation methodology on page 36.",
+                       CONTENT_WIDTH, styles, palette))
     story.append(Spacer(1, 0.5 * cm))
     story.append(_p("PREPARED EXCLUSIVELY FOR", styles, "label"))
     story.append(_p(profile["name"], styles, "title"))
@@ -407,7 +407,7 @@ def render_numerology_report_pdf(
     key_rows = [[_p(str(value), styles, "table_head") for value in range(1, 10)]]
     for start in range(0, 27, 9):
         key_rows.append([_p(alphabet[index], styles, "table") if index < 26 else _p("", styles, "table") for index in range(start, start + 9)])
-    story.append(_p("PYTHAGOREAN LETTER KEY", styles, "section"))
+    story.append(_p("LETTER-VALUE KEY USED IN THIS REPORT", styles, "section"))
     story.append(_table(key_rows, [CONTENT_WIDTH / 9] * 9, palette, compact=True, header=False))
     story.append(Spacer(1, 7))
     story.append(_p("LETTER-BY-LETTER AUDIT", styles, "section"))
@@ -434,7 +434,7 @@ def render_numerology_report_pdf(
         summary = (
             f"{item['calculation_detail']}. This result is unavailable under the report's stated spelling rules."
             if not item["available"] else
-            f"{item['calculation_detail']}. This is a symbolic {item['role']}."
+            f"{item['calculation_detail']}. {item['role']}"
         )
         _header(story, styles, "03 / Core numbers", f"{item['label']} {item['display']}",
                 summary)
@@ -483,14 +483,20 @@ def render_numerology_report_pdf(
             "Supplementary indicators combine different name and date inputs under this report's declared method.")
     for item in report["extended_sections"]:
         story.append(_card(f"{item['label'].upper()} {item['display']} - {item['profile']['keyword']}",
-                           f"Calculation: {item['calculation']}. {item['profile']['strength']} {item['profile']['growth']}", CONTENT_WIDTH, styles, palette))
+                           f"Calculation: {item['calculation']}. {item['context']} "
+                           f"{item['profile']['strength']} {item['profile']['growth']}",
+                           CONTENT_WIDTH, styles, palette))
         story.append(Spacer(1, 6))
-    story.append(_card("MATURITY", f"Maturity {extended['maturity']['raw_value']}/{extended['maturity']['value']} combines Life Path and Expression. {profile_for(extended['maturity']['value'])['practice']}", CONTENT_WIDTH, styles, palette))
+    story.append(_card(
+        "HOW TO READ THESE INDICATORS",
+        "Maturity combines date- and name-based values; Balance uses initials; Rational Thought combines the first-name total and raw birth day. These are separate symbolic calculations, so repeated results are not independent proof of a trait.",
+        CONTENT_WIDTH, styles, palette,
+    ))
     story.append(PageBreak())
 
     # Page 12: frequency distribution.
     _header(story, styles, "04 / Extended analysis", "Hidden Passion and name frequency",
-            f"Count the Pythagorean values in the {extended['name_letter_count']} letters of the birth name. Frequency is not a measure of ability or psychological capacity.")
+            f"Count the letter values under this report's stated mapping across the {extended['name_letter_count']} letters of the birth name. Frequency is not a measure of ability or psychological capacity.")
     maximum = max(1, max(row["count"] for row in report["frequency_rows"]))
     freq_data = [[_p("VALUE", styles, "table_head"), _p("SYMBOLIC KEYWORD", styles, "table_head"), _p("DISTRIBUTION", styles, "table_head"), _p("COUNT", styles, "table_head")]]
     for row in report["frequency_rows"]:
@@ -698,13 +704,12 @@ def render_numerology_report_pdf(
     # Page 35: 30-day practical plan and precautions.
     _header(story, styles, "09 / Practical integration", "Remedies and a 30-day action plan",
             "Low-cost, optional practices use repeating numbers as themes. No remedy is claimed to alter future events or outcomes.")
-    week_values = [core["life_path"]["value"], core["expression"]["value"], core["birthday"]["value"], report["personal_year"]]
-    for index, value in enumerate(week_values, start=1):
-        number_profile = profile_for(value)
-        base_number = number_profile["base"]
-        title = MONTH_HEADLINES[base_number]
-        text = MONTH_MICRO_ACTIONS[base_number]
-        story.append(_card(f"WEEK {index} / {number_display(value)} {number_profile['keyword'].upper()}: {title}", text, CONTENT_WIDTH, styles, palette))
+    for item in report["action_plan"]:
+        title = (
+            f"WEEK {item['week']} / {item['source'].upper()} {item['display']} — "
+            f"{item['keyword'].upper()}"
+        )
+        story.append(_card(title, item["action"], CONTENT_WIDTH, styles, palette))
         story.append(Spacer(1, 6))
     story.append(_card("OPTIONAL NUMBER-THEMED REFLECTIVE RITUALS",
                        "Use a short planning session, conversation or journal as a reminder if it is useful. Durations and rituals are optional prompts, not requirements.", CONTENT_WIDTH, styles, palette, accent="#2F806F"))
@@ -715,7 +720,7 @@ def render_numerology_report_pdf(
 
     # Page 36: reproducible methodology and limitations.
     _header(story, styles, "10 / Calculation methodology", "How this report was calculated",
-            "The rules below define this product convention. Numerology schools differ; this report uses one consistent method.")
+            "“Pythagorean-style” names this product's letter-mapping convention; it does not imply scientific validation. Numerology schools differ, so the rules below define this report's method.")
     story.append(_p("CORE AND NAME-NUMBER RULES", styles, "section"))
     story.append(_p(report["methodology"]["core_and_name"], styles, "body_tight"))
     story.append(_p("CYCLES AND TIMING RULES", styles, "section"))
@@ -734,7 +739,7 @@ def render_numerology_report_pdf(
         bottomMargin=1.65 * cm,
         title=f"Personal Numerology Report - {profile['forecast_year']} - {profile['name']}",
         author="WhatHoroscope",
-        subject="Pythagorean numerology report",
+        subject="Numerology report using a product-defined Pythagorean-style convention",
     )
     rendered_pages: list[int] = []
     on_page = _on_page(branding, palette, prepared_date, rendered_pages)

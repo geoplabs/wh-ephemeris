@@ -22,7 +22,111 @@ from .content import (
 )
 
 
-NUMEROLOGY_REPORT_VERSION = "numerology-report-36p-v4"
+NUMEROLOGY_REPORT_VERSION = "numerology-report-36p-v5"
+
+
+_CORE_DIMENSION_COPY: dict[str, dict[str, str]] = {
+    "life_path": {
+        "role": "This date-based result is a broad reflection prompt.",
+        "theme": (
+            "A broad birth-date theme: {theme}; compare it with choices and experiences across "
+            "different parts of life"
+        ),
+        "strength": (
+            "If this theme fits your experience, identify one current goal where it could be useful "
+            "and turn that into a practical next step."
+        ),
+        "growth": (
+            "A birth-date calculation cannot define a fixed path. If the label does not fit your "
+            "experience, let that experience take precedence."
+        ),
+        "practice": (
+            "Write down one current priority, one behavior linked to this theme, and one result "
+            "you can review in two weeks."
+        ),
+        "prompt": "Where does this date-based theme fit your choices, and where does it not?",
+    },
+    "expression": {
+        "role": "This all-letter name calculation is a symbolic lens on expression and developed skills.",
+        "theme": (
+            "All-letter name theme: {theme}; use it to explore communication and skill development, "
+            "not as proof of a natural talent"
+        ),
+        "strength": (
+            "Choose one skill or idea connected to this theme, practice it in a small visible way, "
+            "and use specific feedback to improve it."
+        ),
+        "growth": (
+            "A name total cannot establish ability. Let your interests, practice and actual feedback "
+            "guide skill choices."
+        ),
+        "practice": (
+            "Pick one skill or message you want to develop, share a small example, and ask what was "
+            "clear or useful."
+        ),
+        "prompt": "Which skill do you actually want to develop, regardless of this number?",
+    },
+    "soul_urge": {
+        "role": "This vowel-based calculation offers a symbolic reflection on personal priorities.",
+        "theme": (
+            "Vowel-based motivation lens: {theme}; compare it with priorities you would name for "
+            "yourself"
+        ),
+        "strength": (
+            "If part of this theme reflects a value you have chosen, make a little room for it in a "
+            "specific, sustainable way."
+        ),
+        "growth": (
+            "The calculation cannot reveal hidden motives. Keep your own stated values and choices "
+            "ahead of a symbolic label."
+        ),
+        "practice": (
+            "List three priorities in your own words, then choose one small action that supports "
+            "the priority you care about most."
+        ),
+        "prompt": "Which part of this theme matches values you would choose for yourself?",
+    },
+    "personality": {
+        "role": "This consonant-based calculation offers a symbolic lens on outward style.",
+        "theme": (
+            "Consonant-based outward-style lens: {theme}; compare it with actual feedback and "
+            "experience"
+        ),
+        "strength": (
+            "If this theme reflects how you want to show up, choose one observable behavior that "
+            "expresses it and check how it works in context."
+        ),
+        "growth": (
+            "A calculation cannot tell you how other people perceive you. Impressions vary by person "
+            "and situation; use real feedback rather than assumption."
+        ),
+        "practice": (
+            "Review one piece of feedback you have received, note what it actually says, and decide "
+            "whether there is one behavior you want to keep or adjust."
+        ),
+        "prompt": "What real feedback supports or challenges this outward-style lens?",
+    },
+}
+
+
+_LIFE_AREA_FRAMING = {
+    "career": (
+        "Use this as a prompt to choose a skill or work habit to practice and a result to review; "
+        "it does not predict promotion or success."
+    ),
+    "money": (
+        "Use this only as a review prompt. Base financial choices on current figures, budgets, "
+        "obligations and risks."
+    ),
+    "relationships": (
+        "Use this to shape a voluntary conversation, not to predict compatibility or another "
+        "person's choices."
+    ),
+    "wellbeing": (
+        "Use this to reflect on routines and support, never as a diagnosis, treatment recommendation "
+        "or health prediction."
+    ),
+}
 
 
 def _date_display(value: date) -> str:
@@ -62,16 +166,28 @@ def _core_section(key: str, record: dict[str, Any], numbers: dict[str, Any]) -> 
         "attitude": f"Reduced birth month + reduced birth day",
     }[key]
     role = {
-        "life_path": "central date-based theme",
-        "expression": "lens on name-based expression and communication",
-        "soul_urge": "lens on name-based inner motivations",
-        "personality": "lens on outward style through consonant values",
-        "birthday": "short birth-date indicator",
-        "attitude": "prompt for first responses to situations",
+        "life_path": "This date-based result is a broad reflection prompt.",
+        "expression": "This all-letter name calculation is a symbolic lens on expression and developed skills.",
+        "soul_urge": "This vowel-based calculation offers a symbolic reflection on personal priorities.",
+        "personality": "This consonant-based calculation offers a symbolic lens on outward style.",
+        "birthday": "This short birth-date indicator offers a symbolic prompt.",
+        "attitude": "This date-based number is a symbolic prompt for first responses to situations.",
     }[key]
     if not record.get("available", True):
         combination = record["calculation"]
         role = "unavailable name-based calculation"
+    else:
+        dimension_copy = _CORE_DIMENSION_COPY.get(key)
+        if dimension_copy:
+            profile = {
+                **profile,
+                "theme": dimension_copy["theme"].format(theme=profile["theme"]),
+                "strength": dimension_copy["strength"],
+                "growth": dimension_copy["growth"],
+                "practice": dimension_copy["practice"],
+                "prompt": dimension_copy["prompt"],
+            }
+            role = dimension_copy["role"]
     life_path_display = numbers["core_numbers"]["life_path"]["display"]
     expression_display = numbers["core_numbers"]["expression"]["display"]
     if key == "life_path":
@@ -83,6 +199,16 @@ def _core_section(key: str, record: dict[str, Any], numbers: dict[str, Any]) -> 
         integration = (
             f"Compare this name-based theme with {life_path_display} Life Path, which comes from the birth date. "
             "They are separate symbolic calculations; practical choices should use your experience, circumstances and evidence."
+        )
+    elif key == "soul_urge":
+        integration = (
+            "Soul Urge uses the name's vowels, while Expression uses all letters. Treat this as "
+            "a question about your priorities, then check it against what you actually value."
+        )
+    elif key == "personality":
+        integration = (
+            "Personality uses consonant values as a symbolic outward-style lens. Compare it with "
+            "specific feedback; do not assume the number describes other people's view of you."
         )
     else:
         integration = (
@@ -212,10 +338,41 @@ def _defining_themes(
 
 def _extended_number_sections(numbers: dict[str, Any]) -> list[dict[str, Any]]:
     extended = numbers["extended_numbers"]
+    context_by_key = {
+        "maturity": (
+            "Maturity combines the Life Path and Expression calculations, so use it as a broad "
+            "reflection on how date- and name-based themes might work together."
+        ),
+        "balance": (
+            "Balance is calculated from the initials. Treat its theme as a question about how you "
+            "respond when priorities compete, not as a measured trait."
+        ),
+        "rational_thought": (
+            "Rational Thought combines the first-name total with the raw birth day. It is not a "
+            "measure of intelligence or decision-making ability."
+        ),
+    }
+    tailored_copy = {
+        "maturity": {
+            "strength": "Choose one sustained goal and define a first step that can be reviewed.",
+            "growth": "Independent action still benefits from collaboration and feedback.",
+        },
+        "balance": {
+            "strength": "Review one shared responsibility and make the support or boundary explicit.",
+            "growth": "This number does not mean you should take on more responsibility for others.",
+        },
+        "rational_thought": {
+            "strength": "Before a decision, list the relevant facts, constraints and open questions.",
+            "growth": "Use actual information and sound judgment; do not treat this number as proof of either.",
+        },
+    }
     sections = []
     for key in ("maturity", "balance", "rational_thought"):
         record = extended[key]
-        profile = profile_for(record["value"])
+        profile = {
+            **profile_for(record["value"]),
+            **tailored_copy[key],
+        }
         sections.append({
             "label": record["label"],
             "display": (
@@ -225,6 +382,7 @@ def _extended_number_sections(numbers: dict[str, Any]) -> list[dict[str, Any]]:
             ),
             "calculation": record["calculation"],
             "profile": profile,
+            "context": context_by_key[key],
         })
     return sections
 
@@ -264,7 +422,8 @@ def _life_area_pages(numbers: dict[str, Any]) -> list[dict[str, Any]]:
         profiles = [profile_for(value) for value in source_values]
         lead = profiles[0]
         supporting_profiles = []
-        seen_bases = {lead["base"]}
+        personal_year_base = profile_for(numbers["personal_year"])["base"]
+        seen_bases = {lead["base"], personal_year_base}
         for profile in profiles[1:]:
             if profile["base"] in seen_bases:
                 continue
@@ -277,12 +436,11 @@ def _life_area_pages(numbers: dict[str, Any]) -> list[dict[str, Any]]:
             supporting_names = " and ".join(
                 profile["keyword"] for profile in supporting_profiles
             )
-            supporting_body = " ".join(
-                text for text in (
-                    supporting_profiles[0]["strength"],
-                    supporting_profiles[1]["growth"] if len(supporting_profiles) > 1 else supporting_profiles[0]["growth"],
-                )
-            )
+            supporting_actions = [
+                LIFE_AREA_ACTIONS[area][profile["base"]]
+                for profile in supporting_profiles
+            ]
+            supporting_body = " ".join(supporting_actions)
             supporting_prompt = supporting_profiles[0]["prompt"]
         else:
             supporting_title = f"Repeated indicators: {lead['keyword']}"
@@ -295,8 +453,8 @@ def _life_area_pages(numbers: dict[str, Any]) -> list[dict[str, Any]]:
             )
         title_cards = [
             {
-                "title": f"{lead['keyword']} in {title.lower()}",
-                "body": lead["strength"],
+                "title": f"{values[0]} / {lead['keyword']} lens in {title.lower()}",
+                "body": _LIFE_AREA_FRAMING[area],
             },
             {
                 "title": f"{supporting_title}: {supporting_names}" if supporting_profiles else supporting_title,
@@ -398,6 +556,29 @@ def _personal_day_examples(numbers: dict[str, Any]) -> list[dict[str, Any]]:
             "personal_day": day_value,
         })
     return examples
+
+
+def _action_plan(numbers: dict[str, Any]) -> list[dict[str, Any]]:
+    """Bind each weekly number, label and practice to the same symbolic theme."""
+    sources = (
+        ("Life Path", numbers["core_numbers"]["life_path"]["value"]),
+        ("Expression", numbers["core_numbers"]["expression"]["value"]),
+        ("Birthday", numbers["core_numbers"]["birthday"]["value"]),
+        ("Personal Year", numbers["personal_year"]),
+    )
+    plan = []
+    for week, (source, value) in enumerate(sources, start=1):
+        profile = profile_for(value)
+        plan.append({
+            "week": week,
+            "source": source,
+            "number": value,
+            "display": number_display(value),
+            "keyword": profile["keyword"],
+            "theme": profile["theme"],
+            "action": profile["practice"],
+        })
+    return plan
 
 
 def _methodology(numbers: dict[str, Any]) -> dict[str, Any]:
@@ -549,6 +730,7 @@ def build_numerology_report(
         "personal_years": personal_years,
         "monthly_pages": _month_pages(numbers),
         "personal_day_examples": _personal_day_examples(numbers),
+        "action_plan": _action_plan(numbers),
         "birthday_display": birthday_value,
         "birthday_display_text": birthday_display,
         "compound_notes": compound_notes,
