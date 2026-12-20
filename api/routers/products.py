@@ -498,6 +498,7 @@ def _natal_report_status(report_id: str) -> ReportStatus:
             else None
         ),
         error=job.get("error"),
+        warnings=job.get("warnings"),
     )
 
 

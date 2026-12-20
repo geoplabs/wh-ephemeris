@@ -64,6 +64,36 @@ class _ClaimedReportJob:
     completion: threading.Event = field(default_factory=threading.Event)
 
 
+def _natal_narratives_with_validation_fallback(
+    source_fields: list[dict[str, Any]],
+    options: dict[str, Any],
+    *,
+    language: str,
+    report_id: str,
+) -> tuple[dict[str, dict[str, str]] | None, bool]:
+    """Return LLM copy, or signal deterministic-copy fallback for validation failures."""
+    from ..services.natal_report_llm import (
+        NatalReportNarrativeValidationError,
+        generate_natal_report_narratives,
+    )
+    from ..services.natal_qa_editor import qa_edit_natal_narratives
+
+    try:
+        narratives = asyncio.run(
+            generate_natal_report_narratives(source_fields, options=options)
+        )
+    except NatalReportNarrativeValidationError:
+        logger.warning(
+            "NATAL_REPORT_LLM_VALIDATION_FALLBACK report_id=%s requested_llm=true fallback_llm=false",
+            report_id,
+        )
+        return None, True
+    return (
+        qa_edit_natal_narratives(narratives, source_fields, language=language),
+        False,
+    )
+
+
 def enqueue_claimed_report_job(
     report_id: str,
     *,
@@ -273,6 +303,7 @@ def worker_loop() -> None:
         current_stage = "claim"
         product_name = "unknown"
         job_outcome = "failed"
+        completion_warnings: list[str] = []
         try:
             # Multiple API workers may restore the same queued ID at startup.
             # Claiming in the shared store ensures only one renders it.
@@ -452,25 +483,25 @@ def worker_loop() -> None:
                     }
                 )
                 if natal_request.llm:
-                    from ..services.natal_report_llm import generate_natal_report_narratives
-                    from ..services.natal_qa_editor import qa_edit_natal_narratives
                     from ..services.natal_report_pdf import build_natal_llm_source_fields
 
                     source_fields = build_natal_llm_source_fields(vm)
-                    vm["llm_enabled"] = True
                     narrative_options = natal_request.options.model_dump(exclude_none=True)
                     narrative_options["chart_system"] = str(chart_input.get("system") or "western").casefold()
-                    narratives = asyncio.run(
-                        generate_natal_report_narratives(
-                            source_fields,
-                            options=narrative_options,
-                        )
-                    )
-                    vm["llm_narratives"] = qa_edit_natal_narratives(
-                        narratives,
+                    narratives, used_fallback = _natal_narratives_with_validation_fallback(
                         source_fields,
+                        narrative_options,
                         language=natal_request.options.language,
+                        report_id=rid,
                     )
+                    if used_fallback:
+                        vm["llm_enabled"] = False
+                        completion_warnings.append(
+                            "LLM narrative validation failed; standard non-LLM report copy was used."
+                        )
+                    else:
+                        vm["llm_enabled"] = True
+                        vm["llm_narratives"] = narratives
                 owner_segment = payload.get("owner_segment")
                 out = _report_pdf_path(rid, owner_segment, lease_token)
                 render_natal_report_pdf(vm, out, branding=brand)
@@ -764,6 +795,8 @@ def worker_loop() -> None:
             # The rendered PDF and status are sufficient after completion; do
             # not retain the full birth-chart/report payload indefinitely.
             completed = {"status": "done", "file_path": str(out), "payload": None}
+            if completion_warnings:
+                completed["warnings"] = completion_warnings
             if product in {
                 "career_forecast_pdf",
                 "natal_full_report_pdf",

@@ -103,6 +103,7 @@ def get_report(rid: str) -> ReportStatus:
         status=job["status"],
         download_url=url,
         error=job.get("error"),
+        warnings=job.get("warnings"),
     )
 
 
