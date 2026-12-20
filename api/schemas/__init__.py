@@ -1,4 +1,18 @@
-from .charts import ChartInput, Place, ComputeRequest, ComputeResponse, BodyOut, MetaOut
+from .charts import (
+    ChartInput,
+    Place,
+    ComputeRequest,
+    ComputeResponse,
+    BodyOut,
+    MetaOut,
+    SimpleBirthplace,
+    SimpleBirthChartRequest,
+    SimpleBirthChartResponse,
+    SimpleChartPoint,
+    BirthChartWheel,
+    BirthChartWheelSign,
+    SimpleBirthDetails,
+)
 
 from .dashas import DashaComputeRequest, DashaComputeResponse
 from .transits import TransitsComputeRequest, TransitsComputeResponse
